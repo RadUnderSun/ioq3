@@ -27,11 +27,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 typedef struct teamgame_s {
 	float			last_flag_capture;
 	int				last_capture_team;
-	flagStatus_t	redStatus;	// CTF
-	flagStatus_t	blueStatus;	// CTF
+	flagStatus_t	teamStatus[TEAM_NUM_TEAMS];	/* CTF */
 	flagStatus_t	flagStatus;	// One Flag CTF
-	int				redTakenTime;
-	int				blueTakenTime;
+	int				takenTime[TEAM_NUM_TEAMS];
 	int				redObeliskAttackedTime;
 	int				blueObeliskAttackedTime;
 } teamgame_t;
@@ -41,23 +39,111 @@ teamgame_t teamgame;
 gentity_t	*neutralObelisk;
 
 void Team_SetFlagStatus( int team, flagStatus_t status );
+static void Team_SendFlagStatus( void );
+
+extern qboolean	itemRegistered[];
+
+static char *teamFlagClass[] = {
+	"team_CTF_redflag", "team_CTF_blueflag",
+	"team_CTF_greenflag", "team_CTF_yellowflag"
+};
+static char *teamPlayerClass[] = {
+	"team_CTF_redplayer", "team_CTF_blueplayer",
+	"team_CTF_greenplayer", "team_CTF_yellowplayer"
+};
+static char *teamSpawnClass[] = {
+	"team_CTF_redspawn", "team_CTF_bluespawn",
+	"team_CTF_greenspawn", "team_CTF_yellowspawn"
+};
+
+/*
+==============
+Team_IsActive
+
+Red and blue always play. Green and yellow play only in CTF
+on maps that have their flag.
+==============
+*/
+qboolean Team_IsActive( int team ) {
+	gitem_t		*item;
+
+	if ( team == TEAM_RED || team == TEAM_BLUE ) {
+		return qtrue;
+	}
+	if ( g_gametype.integer != GT_CTF ) {
+		return qfalse;
+	}
+	if ( team != TEAM_GREEN && team != TEAM_YELLOW ) {
+		return qfalse;
+	}
+	item = BG_FindItemForPowerup( BG_FlagPowerup( team ) );
+	return ( item && itemRegistered[ item - bg_itemlist ] );
+}
+
+/* team with the highest score, TEAM_FREE if the lead is shared */
+int Team_Leading( void ) {
+	int		team, best;
+	qboolean	tied;
+
+	best = TEAM_RED;
+	tied = qfalse;
+	for ( team = TEAM_BLUE ; team <= TEAM_YELLOW ; team++ ) {
+		if ( !Team_IsActive( team ) ) {
+			continue;
+		}
+		if ( level.teamScores[team] > level.teamScores[best] ) {
+			best = team;
+			tied = qfalse;
+		} else if ( level.teamScores[team] == level.teamScores[best] ) {
+			tied = qtrue;
+		}
+	}
+	return tied ? TEAM_FREE : best;
+}
+
+const char *Team_CmdName( int team ) {
+	switch ( team ) {
+	case TEAM_RED:
+		return "red";
+	case TEAM_BLUE:
+		return "blue";
+	case TEAM_GREEN:
+		return "green";
+	case TEAM_YELLOW:
+		return "yellow";
+	}
+	return "free";
+}
+
+/* "red"/"r", "blue"/"b", "green"/"g", "yellow"/"y"; TEAM_FREE if unknown */
+int Team_FromString( const char *s ) {
+	if ( !Q_stricmp( s, "red" ) || !Q_stricmp( s, "r" ) ) {
+		return TEAM_RED;
+	}
+	if ( !Q_stricmp( s, "blue" ) || !Q_stricmp( s, "b" ) ) {
+		return TEAM_BLUE;
+	}
+	if ( !Q_stricmp( s, "green" ) || !Q_stricmp( s, "g" ) ) {
+		return TEAM_GREEN;
+	}
+	if ( !Q_stricmp( s, "yellow" ) || !Q_stricmp( s, "y" ) ) {
+		return TEAM_YELLOW;
+	}
+	return TEAM_FREE;
+}
 
 void Team_InitGame( void ) {
+	int		team;
+
 	memset(&teamgame, 0, sizeof teamgame);
 
 	switch( g_gametype.integer ) {
 	case GT_CTF:
-		teamgame.redStatus = -1; // Invalid to force update
-		Team_SetFlagStatus( TEAM_RED, FLAG_ATBASE );
-		 teamgame.blueStatus = -1; // Invalid to force update
-		Team_SetFlagStatus( TEAM_BLUE, FLAG_ATBASE );
+		for ( team = TEAM_RED ; team <= TEAM_YELLOW ; team++ ) {
+			teamgame.teamStatus[team] = FLAG_ATBASE;
+		}
+		Team_SendFlagStatus();
 		break;
-#ifdef MISSIONPACK
-	case GT_1FCTF:
-		teamgame.flagStatus = -1; // Invalid to force update
-		Team_SetFlagStatus( TEAM_FREE, FLAG_ATBASE );
-		break;
-#endif
 	default:
 		break;
 	}
@@ -76,6 +162,10 @@ const char *TeamName(int team)  {
 		return "RED";
 	else if (team==TEAM_BLUE)
 		return "BLUE";
+	else if (team==TEAM_GREEN)
+		return "GREEN";
+	else if (team==TEAM_YELLOW)
+		return "YELLOW";
 	else if (team==TEAM_SPECTATOR)
 		return "SPECTATOR";
 	return "FREE";
@@ -86,6 +176,10 @@ const char *TeamColorString(int team) {
 		return S_COLOR_RED;
 	else if (team==TEAM_BLUE)
 		return S_COLOR_BLUE;
+	else if (team==TEAM_GREEN)
+		return S_COLOR_GREEN;
+	else if (team==TEAM_YELLOW)
+		return S_COLOR_YELLOW;
 	else if (team==TEAM_SPECTATOR)
 		return S_COLOR_YELLOW;
 	return S_COLOR_WHITE;
@@ -120,39 +214,35 @@ AddTeamScore
 */
 void AddTeamScore(vec3_t origin, int team, int score) {
 	gentity_t	*te;
+	int			i;
+	int			best;
+	qboolean	found;
 
 	te = G_TempEntity(origin, EV_GLOBAL_TEAM_SOUND );
 	te->r.svFlags |= SVF_BROADCAST;
+	te->s.generic1 = team;
 
-	if ( team == TEAM_RED ) {
-		if ( level.teamScores[ TEAM_RED ] + score == level.teamScores[ TEAM_BLUE ] ) {
-			//teams are tied sound
-			te->s.eventParm = GTS_TEAMS_ARE_TIED;
+	/* best score among the other teams */
+	best = 0;
+	found = qfalse;
+	for ( i = TEAM_RED ; i <= TEAM_YELLOW ; i++ ) {
+		if ( i == team || !Team_IsActive( i ) ) {
+			continue;
 		}
-		else if ( level.teamScores[ TEAM_RED ] <= level.teamScores[ TEAM_BLUE ] &&
-					level.teamScores[ TEAM_RED ] + score > level.teamScores[ TEAM_BLUE ]) {
-			// red took the lead sound
-			te->s.eventParm = GTS_REDTEAM_TOOK_LEAD;
-		}
-		else {
-			// red scored sound
-			te->s.eventParm = GTS_REDTEAM_SCORED;
+		if ( !found || level.teamScores[i] > best ) {
+			best = level.teamScores[i];
+			found = qtrue;
 		}
 	}
+
+	if ( level.teamScores[team] + score == best ) {
+		te->s.eventParm = GTS_TEAMS_ARE_TIED;
+	}
+	else if ( level.teamScores[team] <= best && level.teamScores[team] + score > best ) {
+		te->s.eventParm = GTS_CTF4_TOOK_LEAD;
+	}
 	else {
-		if ( level.teamScores[ TEAM_BLUE ] + score == level.teamScores[ TEAM_RED ] ) {
-			//teams are tied sound
-			te->s.eventParm = GTS_TEAMS_ARE_TIED;
-		}
-		else if ( level.teamScores[ TEAM_BLUE ] <= level.teamScores[ TEAM_RED ] &&
-					level.teamScores[ TEAM_BLUE ] + score > level.teamScores[ TEAM_RED ]) {
-			// blue took the lead sound
-			te->s.eventParm = GTS_BLUETEAM_TOOK_LEAD;
-		}
-		else {
-			// blue scored sound
-			te->s.eventParm = GTS_BLUETEAM_SCORED;
-		}
+		te->s.eventParm = GTS_CTF4_SCORED;
 	}
 	level.teamScores[ team ] += score;
 }
@@ -182,59 +272,32 @@ qboolean OnSameTeam( gentity_t *ent1, gentity_t *ent2 ) {
 static char ctfFlagStatusRemap[] = { '0', '1', '*', '*', '2' };
 static char oneFlagStatusRemap[] = { '0', '1', '2', '3', '4' };
 
-void Team_SetFlagStatus( int team, flagStatus_t status ) {
-	qboolean modified = qfalse;
+/* CS_FLAGSTATUS: one character per team: red, blue, green, yellow */
+static void Team_SendFlagStatus( void ) {
+	char	st[5];
+	int		i;
 
-	switch( team ) {
-	case TEAM_RED:	// CTF
-		if( teamgame.redStatus != status ) {
-			teamgame.redStatus = status;
-			modified = qtrue;
-		}
-		break;
-
-	case TEAM_BLUE:	// CTF
-		if( teamgame.blueStatus != status ) {
-			teamgame.blueStatus = status;
-			modified = qtrue;
-		}
-		break;
-
-	case TEAM_FREE:	// One Flag CTF
-		if( teamgame.flagStatus != status ) {
-			teamgame.flagStatus = status;
-			modified = qtrue;
-		}
-		break;
+	for ( i = 0 ; i < 4 ; i++ ) {
+		st[i] = ctfFlagStatusRemap[ teamgame.teamStatus[TEAM_RED + i] ];
 	}
+	st[4] = 0;
 
-	if( modified ) {
-		char st[4];
+	trap_SetConfigstring( CS_FLAGSTATUS, st );
+}
 
-		if( g_gametype.integer == GT_CTF ) {
-			st[0] = ctfFlagStatusRemap[teamgame.redStatus];
-			st[1] = ctfFlagStatusRemap[teamgame.blueStatus];
-			st[2] = 0;
-		}
-		else {		// GT_1FCTF
-			st[0] = oneFlagStatusRemap[teamgame.flagStatus];
-			st[1] = 0;
-		}
+void Team_SetFlagStatus( int team, flagStatus_t status ) {
+	if ( !TEAM_IS_PLAYING( team ) || teamgame.teamStatus[team] == status ) {
+		return;
+	}
+	teamgame.teamStatus[team] = status;
 
-		trap_SetConfigstring( CS_FLAGSTATUS, st );
+	if ( g_gametype.integer == GT_CTF ) {
+		Team_SendFlagStatus();
 	}
 }
 
 void Team_CheckDroppedItem( gentity_t *dropped ) {
-	if( dropped->item->giTag == PW_REDFLAG ) {
-		Team_SetFlagStatus( TEAM_RED, FLAG_DROPPED );
-	}
-	else if( dropped->item->giTag == PW_BLUEFLAG ) {
-		Team_SetFlagStatus( TEAM_BLUE, FLAG_DROPPED );
-	}
-	else if( dropped->item->giTag == PW_NEUTRALFLAG ) {
-		Team_SetFlagStatus( TEAM_FREE, FLAG_DROPPED );
-	}
+	Team_SetFlagStatus( BG_FlagTeam( dropped->item->giTag ), FLAG_DROPPED );
 }
 
 /*
@@ -272,47 +335,23 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 {
 	int i;
 	gentity_t *ent;
-	int flag_pw, enemy_flag_pw;
-	int otherteam;
-	int tokens;
 	gentity_t *flag, *carrier = NULL;
 	char *c;
 	vec3_t v1, v2;
 	int team;
+	int attackerTeam;
 
 	// no bonus for fragging yourself or team mates
 	if (!targ->client || !attacker->client || targ == attacker || OnSameTeam(targ, attacker))
 		return;
 
 	team = targ->client->sess.sessionTeam;
-	otherteam = OtherTeam(targ->client->sess.sessionTeam);
-	if (otherteam < 0)
-		return; // whoever died isn't on a team
+	attackerTeam = attacker->client->sess.sessionTeam;
+	if ( !TEAM_IS_PLAYING( team ) || !TEAM_IS_PLAYING( attackerTeam ) )
+		return; /* somebody isn't on a team */
 
-	// same team, if the flag at base, check to he has the enemy flag
-	if (team == TEAM_RED) {
-		flag_pw = PW_REDFLAG;
-		enemy_flag_pw = PW_BLUEFLAG;
-	} else {
-		flag_pw = PW_BLUEFLAG;
-		enemy_flag_pw = PW_REDFLAG;
-	}
-
-#ifdef MISSIONPACK
-	if (g_gametype.integer == GT_1FCTF) {
-		flag_pw = PW_NEUTRALFLAG;
-		enemy_flag_pw = PW_NEUTRALFLAG;
-	} 
-#endif
-
-	// did the attacker frag the flag carrier?
-	tokens = 0;
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_HARVESTER ) {
-		tokens = targ->client->ps.generic1;
-	}
-#endif
-	if (targ->client->ps.powerups[enemy_flag_pw]) {
+	/* did the attacker frag a flag carrier? */
+	if ( BG_CarriedFlagTeam( targ->client->ps.powerups ) != TEAM_FREE ) {
 		attacker->client->pers.teamState.lastfraggedcarrier = level.time;
 		AddScore(attacker, targ->r.currentOrigin, CTF_FRAG_CARRIER_BONUS);
 		attacker->client->pers.teamState.fragcarrier++;
@@ -320,36 +359,19 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 			attacker->client->pers.netname, TeamName(team));
 
 		// the target had the flag, clear the hurt carrier
-		// field on the other team
+		/* field on the attacker's team */
 		for (i = 0; i < g_maxclients.integer; i++) {
 			ent = g_entities + i;
-			if (ent->inuse && ent->client->sess.sessionTeam == otherteam)
-				ent->client->pers.teamState.lasthurtcarrier = 0;
-		}
-		return;
-	}
-
-	// did the attacker frag a head carrier? other->client->ps.generic1
-	if (tokens) {
-		attacker->client->pers.teamState.lastfraggedcarrier = level.time;
-		AddScore(attacker, targ->r.currentOrigin, CTF_FRAG_CARRIER_BONUS * tokens * tokens);
-		attacker->client->pers.teamState.fragcarrier++;
-		PrintMsg(NULL, "%s" S_COLOR_WHITE " fragged %s's skull carrier!\n",
-			attacker->client->pers.netname, TeamName(team));
-
-		// the target had the flag, clear the hurt carrier
-		// field on the other team
-		for (i = 0; i < g_maxclients.integer; i++) {
-			ent = g_entities + i;
-			if (ent->inuse && ent->client->sess.sessionTeam == otherteam)
+			if (ent->inuse && ent->client->sess.sessionTeam == attackerTeam)
 				ent->client->pers.teamState.lasthurtcarrier = 0;
 		}
 		return;
 	}
 
 	if (targ->client->pers.teamState.lasthurtcarrier &&
+		targ->client->pers.teamState.lasthurtcarrierteam == attackerTeam &&
 		level.time - targ->client->pers.teamState.lasthurtcarrier < CTF_CARRIER_DANGER_PROTECT_TIMEOUT &&
-		!attacker->client->ps.powerups[flag_pw]) {
+		BG_CarriedFlagTeam( attacker->client->ps.powerups ) == TEAM_FREE) {
 		// attacker is on the same team as the flag carrier and
 		// fragged a guy who hurt our flag carrier
 		AddScore(attacker, targ->r.currentOrigin, CTF_CARRIER_DANGER_PROTECT_BONUS);
@@ -369,47 +391,16 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 	// flag and flag carrier area defense bonuses
 
 	// we have to find the flag and carrier entities
+	c = teamFlagClass[ attackerTeam - TEAM_RED ];
 
-#ifdef MISSIONPACK	
-	if( g_gametype.integer == GT_OBELISK ) {
-		// find the team obelisk
-		switch (attacker->client->sess.sessionTeam) {
-		case TEAM_RED:
-			c = "team_redobelisk";
-			break;
-		case TEAM_BLUE:
-			c = "team_blueobelisk";
-			break;		
-		default:
-			return;
-		}
-		
-	} else if (g_gametype.integer == GT_HARVESTER ) {
-		// find the center obelisk
-		c = "team_neutralobelisk";
-	} else {
-#endif
-	// find the flag
-	switch (attacker->client->sess.sessionTeam) {
-	case TEAM_RED:
-		c = "team_CTF_redflag";
-		break;
-	case TEAM_BLUE:
-		c = "team_CTF_blueflag";
-		break;		
-	default:
-		return;
-	}
 	// find attacker's team's flag carrier
 	for (i = 0; i < g_maxclients.integer; i++) {
 		carrier = g_entities + i;
-		if (carrier->inuse && carrier->client->ps.powerups[flag_pw])
+		if (carrier->inuse && carrier->client->sess.sessionTeam == attackerTeam &&
+			BG_CarriedFlagTeam( carrier->client->ps.powerups ) != TEAM_FREE)
 			break;
 		carrier = NULL;
 	}
-#ifdef MISSIONPACK
-	}
-#endif
 	flag = NULL;
 	while ((flag = G_Find (flag, FOFS(classname), c)) != NULL) {
 		if (!(flag->flags & FL_DROPPED_ITEM))
@@ -477,54 +468,26 @@ carrier defense.
 */
 void Team_CheckHurtCarrier(gentity_t *targ, gentity_t *attacker)
 {
-	int flag_pw;
-
 	if (!targ->client || !attacker->client)
 		return;
 
-	if (targ->client->sess.sessionTeam == TEAM_RED)
-		flag_pw = PW_BLUEFLAG;
-	else
-		flag_pw = PW_REDFLAG;
-
-#ifdef MISSIONPACK
-	if (g_gametype.integer == GT_1FCTF) {
-		flag_pw = PW_NEUTRALFLAG;
+	if (BG_CarriedFlagTeam( targ->client->ps.powerups ) != TEAM_FREE &&
+		targ->client->sess.sessionTeam != attacker->client->sess.sessionTeam) {
+		attacker->client->pers.teamState.lasthurtcarrier = level.time;
+		attacker->client->pers.teamState.lasthurtcarrierteam = targ->client->sess.sessionTeam;
 	}
-#endif
-
-	// flags
-	if (targ->client->ps.powerups[flag_pw] &&
-		targ->client->sess.sessionTeam != attacker->client->sess.sessionTeam)
-		attacker->client->pers.teamState.lasthurtcarrier = level.time;
-
-	// skulls
-	if (targ->client->ps.generic1 &&
-		targ->client->sess.sessionTeam != attacker->client->sess.sessionTeam)
-		attacker->client->pers.teamState.lasthurtcarrier = level.time;
 }
 
 
 gentity_t *Team_ResetFlag( int team ) {
-	char *c;
 	gentity_t *ent, *rent = NULL;
 
-	switch (team) {
-	case TEAM_RED:
-		c = "team_CTF_redflag";
-		break;
-	case TEAM_BLUE:
-		c = "team_CTF_blueflag";
-		break;
-	case TEAM_FREE:
-		c = "team_CTF_neutralflag";
-		break;
-	default:
+	if ( !TEAM_IS_PLAYING( team ) ) {
 		return NULL;
 	}
 
 	ent = NULL;
-	while ((ent = G_Find (ent, FOFS(classname), c)) != NULL) {
+	while ((ent = G_Find (ent, FOFS(classname), teamFlagClass[team - TEAM_RED])) != NULL) {
 		if (ent->flags & FL_DROPPED_ITEM)
 			G_FreeEntity(ent);
 		else {
@@ -539,15 +502,13 @@ gentity_t *Team_ResetFlag( int team ) {
 }
 
 void Team_ResetFlags( void ) {
+	int		team;
+
 	if( g_gametype.integer == GT_CTF ) {
-		Team_ResetFlag( TEAM_RED );
-		Team_ResetFlag( TEAM_BLUE );
+		for ( team = TEAM_RED ; team <= TEAM_YELLOW ; team++ ) {
+			Team_ResetFlag( team );
+		}
 	}
-#ifdef MISSIONPACK
-	else if( g_gametype.integer == GT_1FCTF ) {
-		Team_ResetFlag( TEAM_FREE );
-	}
-#endif
 }
 
 void Team_ReturnFlagSound( gentity_t *ent, int team ) {
@@ -559,16 +520,13 @@ void Team_ReturnFlagSound( gentity_t *ent, int team ) {
 	}
 
 	te = G_TempEntity( ent->s.pos.trBase, EV_GLOBAL_TEAM_SOUND );
-	if( team == TEAM_BLUE ) {
-		te->s.eventParm = GTS_RED_RETURN;
-	}
-	else {
-		te->s.eventParm = GTS_BLUE_RETURN;
-	}
+	te->s.eventParm = GTS_CTF4_RETURN;
+	te->s.generic1 = team;
 	te->r.svFlags |= SVF_BROADCAST;
 }
 
-void Team_TakeFlagSound( gentity_t *ent, int team ) {
+/* team = owner of the flag, takerTeam = who picked it up */
+void Team_TakeFlagSound( gentity_t *ent, int team, int takerTeam ) {
 	gentity_t	*te;
 
 	if (ent == NULL) {
@@ -578,35 +536,21 @@ void Team_TakeFlagSound( gentity_t *ent, int team ) {
 
 	// only play sound when the flag was at the base
 	// or not picked up the last 10 seconds
-	switch(team) {
-		case TEAM_RED:
-			if( teamgame.blueStatus != FLAG_ATBASE ) {
-				if (teamgame.blueTakenTime > level.time - 10000)
-					return;
-			}
-			teamgame.blueTakenTime = level.time;
-			break;
-
-		case TEAM_BLUE:	// CTF
-			if( teamgame.redStatus != FLAG_ATBASE ) {
-				if (teamgame.redTakenTime > level.time - 10000)
-					return;
-			}
-			teamgame.redTakenTime = level.time;
-			break;
+	if ( teamgame.teamStatus[team] != FLAG_ATBASE ) {
+		if (teamgame.takenTime[team] > level.time - 10000)
+			return;
 	}
+	teamgame.takenTime[team] = level.time;
 
 	te = G_TempEntity( ent->s.pos.trBase, EV_GLOBAL_TEAM_SOUND );
-	if( team == TEAM_BLUE ) {
-		te->s.eventParm = GTS_RED_TAKEN;
-	}
-	else {
-		te->s.eventParm = GTS_BLUE_TAKEN;
-	}
+	te->s.eventParm = GTS_CTF4_TAKEN;
+	te->s.generic1 = team;
+	te->s.otherEntityNum2 = takerTeam;
 	te->r.svFlags |= SVF_BROADCAST;
 }
 
-void Team_CaptureFlagSound( gentity_t *ent, int team ) {
+/* team = owner of the captured flag, capTeam = who scored */
+void Team_CaptureFlagSound( gentity_t *ent, int team, int capTeam ) {
 	gentity_t	*te;
 
 	if (ent == NULL) {
@@ -615,34 +559,23 @@ void Team_CaptureFlagSound( gentity_t *ent, int team ) {
 	}
 
 	te = G_TempEntity( ent->s.pos.trBase, EV_GLOBAL_TEAM_SOUND );
-	if( team == TEAM_BLUE ) {
-		te->s.eventParm = GTS_BLUE_CAPTURE;
-	}
-	else {
-		te->s.eventParm = GTS_RED_CAPTURE;
-	}
+	te->s.eventParm = GTS_CTF4_CAPTURE;
+	te->s.generic1 = team;
+	te->s.otherEntityNum2 = capTeam;
 	te->r.svFlags |= SVF_BROADCAST;
 }
 
 void Team_ReturnFlag( int team ) {
 	Team_ReturnFlagSound(Team_ResetFlag(team), team);
-	if( team == TEAM_FREE ) {
-		PrintMsg(NULL, "The flag has returned!\n" );
-	}
-	else {
-		PrintMsg(NULL, "The %s flag has returned!\n", TeamName(team));
-	}
+	PrintMsg(NULL, "The %s flag has returned!\n", TeamName(team));
 }
 
 void Team_FreeEntity( gentity_t *ent ) {
-	if( ent->item->giTag == PW_REDFLAG ) {
-		Team_ReturnFlag( TEAM_RED );
-	}
-	else if( ent->item->giTag == PW_BLUEFLAG ) {
-		Team_ReturnFlag( TEAM_BLUE );
-	}
-	else if( ent->item->giTag == PW_NEUTRALFLAG ) {
-		Team_ReturnFlag( TEAM_FREE );
+	int		team;
+
+	team = BG_FlagTeam( ent->item->giTag );
+	if ( team != TEAM_FREE ) {
+		Team_ReturnFlag( team );
 	}
 }
 
@@ -656,17 +589,9 @@ Flags are unique in that if they are dropped, the base flag must be respawned wh
 ==============
 */
 void Team_DroppedFlagThink(gentity_t *ent) {
-	int		team = TEAM_FREE;
+	int		team;
 
-	if( ent->item->giTag == PW_REDFLAG ) {
-		team = TEAM_RED;
-	}
-	else if( ent->item->giTag == PW_BLUEFLAG ) {
-		team = TEAM_BLUE;
-	}
-	else if( ent->item->giTag == PW_NEUTRALFLAG ) {
-		team = TEAM_FREE;
-	}
+	team = BG_FlagTeam( ent->item->giTag );
 
 	Team_ReturnFlagSound( Team_ResetFlag( team ), team );
 	// Reset Flag will delete this entity
@@ -682,23 +607,11 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 	int			i;
 	gentity_t	*player;
 	gclient_t	*cl = other->client;
-	int			enemy_flag;
-
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_1FCTF ) {
-		enemy_flag = PW_NEUTRALFLAG;
-	}
-	else {
-#endif
-	if (cl->sess.sessionTeam == TEAM_RED) {
-		enemy_flag = PW_BLUEFLAG;
-	} else {
-		enemy_flag = PW_REDFLAG;
-	}
+	int			enemyTeam;
 
 	if ( ent->flags & FL_DROPPED_ITEM ) {
 		// hey, it's not home.  return it by teleporting it back
-		PrintMsg( NULL, "%s" S_COLOR_WHITE " returned the %s flag!\n", 
+		PrintMsg( NULL, "%s" S_COLOR_WHITE " returned the %s flag!\n",
 			cl->pers.netname, TeamName(team));
 		AddScore(other, ent->r.currentOrigin, CTF_RECOVERY_BONUS);
 		other->client->pers.teamState.flagrecovery++;
@@ -707,26 +620,16 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 		Team_ReturnFlagSound(Team_ResetFlag(team), team);
 		return 0;
 	}
-#ifdef MISSIONPACK
-	}
-#endif
 
-	// the flag is at home base.  if the player has the enemy
-	// flag, he's just won!
-	if (!cl->ps.powerups[enemy_flag])
-		return 0; // We don't have the flag
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_1FCTF ) {
-		PrintMsg( NULL, "%s" S_COLOR_WHITE " captured the flag!\n", cl->pers.netname );
-	}
-	else {
-#endif
-	PrintMsg( NULL, "%s" S_COLOR_WHITE " captured the %s flag!\n", cl->pers.netname, TeamName(OtherTeam(team)));
-#ifdef MISSIONPACK
-	}
-#endif
+	/* the flag is at home base.  if the player has an enemy */
+	/* flag, he scores */
+	enemyTeam = BG_CarriedFlagTeam( cl->ps.powerups );
+	if ( enemyTeam == TEAM_FREE )
+		return 0; /* We don't have a flag */
 
-	cl->ps.powerups[enemy_flag] = 0;
+	PrintMsg( NULL, "%s" S_COLOR_WHITE " captured the %s flag!\n", cl->pers.netname, TeamName(enemyTeam));
+
+	cl->ps.powerups[ BG_FlagPowerup( enemyTeam ) ] = 0;
 
 	teamgame.last_flag_capture = level.time;
 	teamgame.last_capture_team = team;
@@ -745,7 +648,7 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 	// other gets another 10 frag bonus
 	AddScore(other, ent->r.currentOrigin, CTF_CAPTURE_BONUS);
 
-	Team_CaptureFlagSound( ent, team );
+	Team_CaptureFlagSound( ent, enemyTeam, team );
 
 	// Ok, let's do the player loop, hand out the bonuses
 	for (i = 0; i < g_maxclients.integer; i++) {
@@ -757,12 +660,9 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 
 		if (player->client->sess.sessionTeam !=
 			cl->sess.sessionTeam) {
-			player->client->pers.teamState.lasthurtcarrier = -5;
-		} else if (player->client->sess.sessionTeam ==
-			cl->sess.sessionTeam) {
-#ifdef MISSIONPACK
-			AddScore(player, ent->r.currentOrigin, CTF_TEAM_BONUS);
-#endif
+			if (player->client->pers.teamState.lasthurtcarrierteam == cl->sess.sessionTeam)
+				player->client->pers.teamState.lasthurtcarrier = -5;
+		} else {
 			// award extra points for capture assists
 			if (player->client->pers.teamState.lastreturnedflag + 
 				CTF_RETURN_FLAG_ASSIST_TIMEOUT > level.time) {
@@ -788,7 +688,9 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 			}
 		}
 	}
-	Team_ResetFlags();
+
+	/* only the captured flag goes home, other carriers keep theirs */
+	Team_ResetFlag( enemyTeam );
 
 	CalculateRanks();
 
@@ -798,37 +700,16 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 int Team_TouchEnemyFlag( gentity_t *ent, gentity_t *other, int team ) {
 	gclient_t *cl = other->client;
 
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_1FCTF ) {
-		PrintMsg (NULL, "%s" S_COLOR_WHITE " got the flag!\n", other->client->pers.netname );
+	PrintMsg (NULL, "%s" S_COLOR_WHITE " got the %s flag!\n",
+		other->client->pers.netname, TeamName(team));
 
-		cl->ps.powerups[PW_NEUTRALFLAG] = INT_MAX; // flags never expire
+	cl->ps.powerups[ BG_FlagPowerup( team ) ] = INT_MAX; /* flags never expire */
 
-		if( team == TEAM_RED ) {
-			Team_SetFlagStatus( TEAM_FREE, FLAG_TAKEN_RED );
-		}
-		else {
-			Team_SetFlagStatus( TEAM_FREE, FLAG_TAKEN_BLUE );
-		}
-	}
-	else{
-#endif
-		PrintMsg (NULL, "%s" S_COLOR_WHITE " got the %s flag!\n",
-			other->client->pers.netname, TeamName(team));
-
-		if (team == TEAM_RED)
-			cl->ps.powerups[PW_REDFLAG] = INT_MAX; // flags never expire
-		else
-			cl->ps.powerups[PW_BLUEFLAG] = INT_MAX; // flags never expire
-
-		Team_SetFlagStatus( team, FLAG_TAKEN );
-#ifdef MISSIONPACK
-	}
-
-	AddScore(other, ent->r.currentOrigin, CTF_FLAG_BONUS);
-#endif
 	cl->pers.teamState.flagsince = level.time;
-	Team_TakeFlagSound( ent, team );
+	/* before the status change: a flag leaving its base always makes a sound */
+	Team_TakeFlagSound( ent, team, cl->sess.sessionTeam );
+
+	Team_SetFlagStatus( team, FLAG_TAKEN );
 
 	return -1; // Do not respawn this automatically, but do delete it if it was FL_DROPPED
 }
@@ -837,51 +718,17 @@ int Pickup_Team( gentity_t *ent, gentity_t *other ) {
 	int team;
 	gclient_t *cl = other->client;
 
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_OBELISK ) {
-		// there are no team items that can be picked up in obelisk
-		G_FreeEntity( ent );
-		return 0;
-	}
-
-	if( g_gametype.integer == GT_HARVESTER ) {
-		// the only team items that can be picked up in harvester are the cubes
-		if( ent->spawnflags != cl->sess.sessionTeam ) {
-			cl->ps.generic1 += 1;
-		}
-		G_FreeEntity( ent );
-		return 0;
-	}
-#endif
-	// figure out what team this flag is
-	if( strcmp(ent->classname, "team_CTF_redflag") == 0 ) {
-		team = TEAM_RED;
-	}
-	else if( strcmp(ent->classname, "team_CTF_blueflag") == 0 ) {
-		team = TEAM_BLUE;
-	}
-#ifdef MISSIONPACK
-	else if( strcmp(ent->classname, "team_CTF_neutralflag") == 0  ) {
-		team = TEAM_FREE;
-	}
-#endif
-	else {
+	/* figure out what team this flag is */
+	team = BG_FlagTeam( ent->item->giTag );
+	if ( team == TEAM_FREE ) {
 		PrintMsg ( other, "Don't know what team the flag is on.\n");
 		return 0;
 	}
-#ifdef MISSIONPACK
-	if( g_gametype.integer == GT_1FCTF ) {
-		if( team == TEAM_FREE ) {
-			return Team_TouchEnemyFlag( ent, other, cl->sess.sessionTeam );
-		}
-		if( team != cl->sess.sessionTeam) {
-			return Team_TouchOurFlag( ent, other, cl->sess.sessionTeam );
-		}
+	if ( !TEAM_IS_PLAYING( cl->sess.sessionTeam ) ) {
 		return 0;
 	}
-#endif
-	// GT_CTF
-	if( team == cl->sess.sessionTeam) {
+
+	if ( team == cl->sess.sessionTeam ) {
 		return Team_TouchOurFlag( ent, other, team );
 	}
 	return Team_TouchEnemyFlag( ent, other, team );
@@ -972,20 +819,18 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 	gentity_t	*spots[MAX_TEAM_SPAWN_POINTS];
 	char		*classname;
 
+	if ( !TEAM_IS_PLAYING( team ) ) {
+		return NULL;
+	}
+
 	if (teamstate == TEAM_BEGIN) {
-		if (team == TEAM_RED)
-			classname = "team_CTF_redplayer";
-		else if (team == TEAM_BLUE)
-			classname = "team_CTF_blueplayer";
-		else
-			return NULL;
+		classname = teamPlayerClass[team - TEAM_RED];
+		/* no start points on the map: use the respawn points */
+		if ( !G_Find( NULL, FOFS(classname), classname ) ) {
+			classname = teamSpawnClass[team - TEAM_RED];
+		}
 	} else {
-		if (team == TEAM_RED)
-			classname = "team_CTF_redspawn";
-		else if (team == TEAM_BLUE)
-			classname = "team_CTF_bluespawn";
-		else
-			return NULL;
+		classname = teamSpawnClass[team - TEAM_RED];
 	}
 	count = 0;
 
@@ -1072,7 +917,7 @@ void TeamplayInfoMessage( gentity_t *ent ) {
 		team = ent->client->sess.sessionTeam;
 	}
 
-	if (team != TEAM_RED && team != TEAM_BLUE) {
+	if (!TEAM_IS_PLAYING(team)) {
 		return;
 	}
 
@@ -1134,7 +979,7 @@ void CheckTeamStatus(void) {
 				continue;
 			}
 
-			if (ent->inuse && (ent->client->sess.sessionTeam == TEAM_RED ||	ent->client->sess.sessionTeam == TEAM_BLUE)) {
+			if (ent->inuse && TEAM_IS_PLAYING(ent->client->sess.sessionTeam)) {
 				loc = Team_GetLocation( ent );
 				if (loc)
 					ent->client->pers.teamState.location = loc->health;
@@ -1185,6 +1030,33 @@ potential spawning position for blue team in CTF games.
 Targets will be fired when someone spawns in on them.
 */
 void SP_team_CTF_bluespawn(gentity_t *ent) {
+}
+
+
+/*QUAKED team_CTF_greenplayer (0 1 0) (-16 -16 -16) (16 16 32)
+Only in CTF games.  Green players spawn here at game start.
+*/
+void SP_team_CTF_greenplayer( gentity_t *ent ) {
+}
+
+
+/*QUAKED team_CTF_yellowplayer (1 1 0) (-16 -16 -16) (16 16 32)
+Only in CTF games.  Yellow players spawn here at game start.
+*/
+void SP_team_CTF_yellowplayer( gentity_t *ent ) {
+}
+
+
+/*QUAKED team_CTF_greenspawn (0 1 0) (-16 -16 -24) (16 16 32)
+potential spawning position for green team in CTF games.
+*/
+void SP_team_CTF_greenspawn(gentity_t *ent) {
+}
+
+/*QUAKED team_CTF_yellowspawn (1 1 0) (-16 -16 -24) (16 16 32)
+potential spawning position for yellow team in CTF games.
+*/
+void SP_team_CTF_yellowspawn(gentity_t *ent) {
 }
 
 

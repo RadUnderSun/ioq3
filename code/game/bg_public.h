@@ -85,6 +85,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define CS_SHADERSTATE			24
 #define CS_BOTINFO				25
 
+#define	CS_SCORES3				28		/* green team score, SCORE_NOT_PRESENT if the team is not on the map */
+#define	CS_SCORES4				29		/* yellow team score */
+
 #define	CS_ITEMS				27		// string of 0's and 1's that tell which items are present
 
 #define	CS_MODELS				32
@@ -282,6 +285,8 @@ typedef enum {
 	PW_REDFLAG,
 	PW_BLUEFLAG,
 	PW_NEUTRALFLAG,
+	PW_GREENFLAG,
+	PW_YELLOWFLAG,
 
 	PW_SCOUT,
 	PW_GUARD,
@@ -471,7 +476,14 @@ typedef enum {
 	GTS_REDTEAM_TOOK_LEAD,
 	GTS_BLUETEAM_TOOK_LEAD,
 	GTS_TEAMS_ARE_TIED,
-	GTS_KAMIKAZE
+	GTS_KAMIKAZE,
+
+	/* 4CTF: s.generic1 = flag team (or scoring team), s.otherEntityNum2 = capturing team */
+	GTS_CTF4_CAPTURE,
+	GTS_CTF4_RETURN,
+	GTS_CTF4_TAKEN,
+	GTS_CTF4_SCORED,
+	GTS_CTF4_TOOK_LEAD
 } global_team_sound_t;
 
 // animations
@@ -550,10 +562,14 @@ typedef enum {
 	TEAM_FREE,
 	TEAM_RED,
 	TEAM_BLUE,
+	TEAM_GREEN,
+	TEAM_YELLOW,
 	TEAM_SPECTATOR,
 
 	TEAM_NUM_TEAMS
 } team_t;
+
+#define TEAM_IS_PLAYING(t)		((t) >= TEAM_RED && (t) <= TEAM_YELLOW)
 
 // Time between location updates
 #define TEAM_LOCATION_UPDATE_TIME		1000
@@ -653,6 +669,10 @@ gitem_t	*BG_FindItem( const char *pickupName );
 gitem_t	*BG_FindItemForWeapon( weapon_t weapon );
 gitem_t	*BG_FindItemForPowerup( powerup_t pw );
 gitem_t	*BG_FindItemForHoldable( holdable_t pw );
+
+int		BG_FlagPowerup( int team );
+int		BG_FlagTeam( int powerup );
+int		BG_CarriedFlagTeam( const int *powerups );
 #define	ITEM_INDEX(x) ((x)-bg_itemlist)
 
 qboolean	BG_CanItemBeGrabbed( int gametype, const entityState_t *ent, const playerState_t *ps );

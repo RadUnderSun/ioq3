@@ -208,6 +208,7 @@ typedef struct {
 	int			assists;
 
 	float		lasthurtcarrier;
+	int			lasthurtcarrierteam;	/* 4CTF: team of the hurt carrier */
 	float		lastreturnedflag;
 	float		flagsince;
 	float		lastfraggedcarrier;

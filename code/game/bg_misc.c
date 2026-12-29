@@ -916,6 +916,40 @@ Only in One Flag CTF games
 	},
 #endif
 
+/*QUAKED team_CTF_greenflag (0 1 0) (-16 -16 -16) (16 16 16)
+Only in CTF games
+*/
+	{
+		"team_CTF_greenflag",
+		NULL,
+		{ "models/flags/g_flag.md3",
+		NULL, NULL, NULL },
+/* icon */		"icons/iconf_grn1",
+/* pickup */	"Green Flag",
+		0,
+		IT_TEAM,
+		PW_GREENFLAG,
+/* precache */ "",
+/* sounds */ ""
+	},
+
+/*QUAKED team_CTF_yellowflag (1 1 0) (-16 -16 -16) (16 16 16)
+Only in CTF games
+*/
+	{
+		"team_CTF_yellowflag",
+		NULL,
+		{ "models/flags/y_flag.md3",
+		NULL, NULL, NULL },
+/* icon */		"icons/iconf_yel1",
+/* pickup */	"Yellow Flag",
+		0,
+		IT_TEAM,
+		PW_YELLOWFLAG,
+/* precache */ "",
+/* sounds */ ""
+	},
+
 	// end of list marker
 	{NULL}
 };
@@ -943,6 +977,51 @@ gitem_t	*BG_FindItemForPowerup( powerup_t pw ) {
 	return NULL;
 }
 
+
+/*
+==============
+4CTF flag helpers (shared by game and cgame)
+==============
+*/
+int BG_FlagPowerup( int team ) {
+	switch ( team ) {
+	case TEAM_RED:
+		return PW_REDFLAG;
+	case TEAM_BLUE:
+		return PW_BLUEFLAG;
+	case TEAM_GREEN:
+		return PW_GREENFLAG;
+	case TEAM_YELLOW:
+		return PW_YELLOWFLAG;
+	}
+	return PW_NONE;
+}
+
+int BG_FlagTeam( int powerup ) {
+	switch ( powerup ) {
+	case PW_REDFLAG:
+		return TEAM_RED;
+	case PW_BLUEFLAG:
+		return TEAM_BLUE;
+	case PW_GREENFLAG:
+		return TEAM_GREEN;
+	case PW_YELLOWFLAG:
+		return TEAM_YELLOW;
+	}
+	return TEAM_FREE;
+}
+
+/* returns the team whose flag is carried, TEAM_FREE if none */
+int BG_CarriedFlagTeam( const int *powerups ) {
+	int		team;
+
+	for ( team = TEAM_RED ; team <= TEAM_YELLOW ; team++ ) {
+		if ( powerups[ BG_FlagPowerup( team ) ] ) {
+			return team;
+		}
+	}
+	return TEAM_FREE;
+}
 
 /*
 ==============
@@ -1038,6 +1117,9 @@ This needs to be the same for client side prediction and server use.
 */
 qboolean BG_CanItemBeGrabbed( int gametype, const entityState_t *ent, const playerState_t *ps ) {
 	gitem_t	*item;
+	int		flagTeam;
+	int		playerTeam;
+	int		carried;
 #ifdef MISSIONPACK
 	int		upperBound;
 #endif
@@ -1142,19 +1224,21 @@ qboolean BG_CanItemBeGrabbed( int gametype, const entityState_t *ent, const play
 		}
 #endif
 		if( gametype == GT_CTF ) {
-			// ent->modelindex2 is non-zero on items if they are dropped
-			// we need to know this because we can pick up our dropped flag (and return it)
-			// but we can't pick up our flag at base
-			if (ps->persistant[PERS_TEAM] == TEAM_RED) {
-				if (item->giTag == PW_BLUEFLAG ||
-					(item->giTag == PW_REDFLAG && ent->modelindex2) ||
-					(item->giTag == PW_REDFLAG && ps->powerups[PW_BLUEFLAG]) )
+			/* ent->modelindex2 is non-zero on dropped items.
+			   Own flag: touch it to return it (dropped) or to capture (carrying).
+			   Enemy flag: only one flag can be carried at a time. */
+			flagTeam = BG_FlagTeam( item->giTag );
+			playerTeam = ps->persistant[PERS_TEAM];
+			if ( flagTeam == TEAM_FREE || !TEAM_IS_PLAYING( playerTeam ) ) {
+				return qfalse;
+			}
+			carried = BG_CarriedFlagTeam( ps->powerups );
+			if ( flagTeam == playerTeam ) {
+				if ( ent->modelindex2 || carried != TEAM_FREE ) {
 					return qtrue;
-			} else if (ps->persistant[PERS_TEAM] == TEAM_BLUE) {
-				if (item->giTag == PW_REDFLAG ||
-					(item->giTag == PW_BLUEFLAG && ent->modelindex2) ||
-					(item->giTag == PW_BLUEFLAG && ps->powerups[PW_REDFLAG]) )
-					return qtrue;
+				}
+			} else if ( carried == TEAM_FREE ) {
+				return qtrue;
 			}
 		}
 

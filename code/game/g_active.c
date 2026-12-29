@@ -537,6 +537,7 @@ but any server game effects are handled here
 void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 	int		i, j;
 	int		event;
+	int		flagTeam;
 	gclient_t *client;
 	int		damage;
 	vec3_t	origin, angles;
@@ -579,15 +580,10 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 			item = NULL;
 			j = 0;
 
-			if ( ent->client->ps.powerups[ PW_REDFLAG ] ) {
-				item = BG_FindItemForPowerup( PW_REDFLAG );
-				j = PW_REDFLAG;
-			} else if ( ent->client->ps.powerups[ PW_BLUEFLAG ] ) {
-				item = BG_FindItemForPowerup( PW_BLUEFLAG );
-				j = PW_BLUEFLAG;
-			} else if ( ent->client->ps.powerups[ PW_NEUTRALFLAG ] ) {
-				item = BG_FindItemForPowerup( PW_NEUTRALFLAG );
-				j = PW_NEUTRALFLAG;
+			flagTeam = BG_CarriedFlagTeam( ent->client->ps.powerups );
+			if ( flagTeam != TEAM_FREE ) {
+				j = BG_FlagPowerup( flagTeam );
+				item = BG_FindItemForPowerup( j );
 			}
 
 			if ( item ) {

@@ -67,6 +67,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // Prototypes
 
+qboolean Team_IsActive( int team );
+int Team_Leading( void );
+const char *Team_CmdName( int team );
+int Team_FromString( const char *s );
+
 int OtherTeam(int team);
 const char *TeamName(int team);
 const char *TeamColorString(int team);

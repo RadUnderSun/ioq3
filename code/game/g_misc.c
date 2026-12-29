@@ -383,6 +383,7 @@ void DropPortalDestination( gentity_t *player ) {
 
 static void PortalTouch( gentity_t *self, gentity_t *other, trace_t *trace) {
 	gentity_t	*destination;
+	int			i;
 
 	// see if we will even let other try to use it
 	if( other->health <= 0 ) {
@@ -395,17 +396,10 @@ static void PortalTouch( gentity_t *self, gentity_t *other, trace_t *trace) {
 //		return;
 //	}
 
-	if ( other->client->ps.powerups[PW_NEUTRALFLAG] ) {		// only happens in One Flag CTF
-		Drop_Item( other, BG_FindItemForPowerup( PW_NEUTRALFLAG ), 0 );
-		other->client->ps.powerups[PW_NEUTRALFLAG] = 0;
-	}
-	else if ( other->client->ps.powerups[PW_REDFLAG] ) {		// only happens in standard CTF
-		Drop_Item( other, BG_FindItemForPowerup( PW_REDFLAG ), 0 );
-		other->client->ps.powerups[PW_REDFLAG] = 0;
-	}
-	else if ( other->client->ps.powerups[PW_BLUEFLAG] ) {	// only happens in standard CTF
-		Drop_Item( other, BG_FindItemForPowerup( PW_BLUEFLAG ), 0 );
-		other->client->ps.powerups[PW_BLUEFLAG] = 0;
+	i = BG_CarriedFlagTeam( other->client->ps.powerups );
+	if ( i != TEAM_FREE ) {
+		Drop_Item( other, BG_FindItemForPowerup( BG_FlagPowerup( i ) ), 0 );
+		other->client->ps.powerups[ BG_FlagPowerup( i ) ] = 0;
 	}
 
 	// find the destination

@@ -834,16 +834,12 @@ void CalculateRanks( void ) {
 
 	// set the rank value for all clients that are connected and not spectators
 	if ( g_gametype.integer >= GT_TEAM ) {
-		// in team games, rank is just the order of the teams, 0=red, 1=blue, 2=tied
+		/* 4CTF: rank = leading team - TEAM_RED (0..3), 4 = tied for the lead */
+		newScore = Team_Leading();
+		newScore = ( newScore == TEAM_FREE ) ? 4 : newScore - TEAM_RED;
 		for ( i = 0;  i < level.numConnectedClients; i++ ) {
 			cl = &level.clients[ level.sortedClients[i] ];
-			if ( level.teamScores[TEAM_RED] == level.teamScores[TEAM_BLUE] ) {
-				cl->ps.persistant[PERS_RANK] = 2;
-			} else if ( level.teamScores[TEAM_RED] > level.teamScores[TEAM_BLUE] ) {
-				cl->ps.persistant[PERS_RANK] = 0;
-			} else {
-				cl->ps.persistant[PERS_RANK] = 1;
-			}
+			cl->ps.persistant[PERS_RANK] = newScore;
 		}
 	} else {	
 		rank = -1;
@@ -871,6 +867,10 @@ void CalculateRanks( void ) {
 	if ( g_gametype.integer >= GT_TEAM ) {
 		trap_SetConfigstring( CS_SCORES1, va("%i", level.teamScores[TEAM_RED] ) );
 		trap_SetConfigstring( CS_SCORES2, va("%i", level.teamScores[TEAM_BLUE] ) );
+		trap_SetConfigstring( CS_SCORES3, va("%i", Team_IsActive( TEAM_GREEN ) ?
+			level.teamScores[TEAM_GREEN] : SCORE_NOT_PRESENT ) );
+		trap_SetConfigstring( CS_SCORES4, va("%i", Team_IsActive( TEAM_YELLOW ) ?
+			level.teamScores[TEAM_YELLOW] : SCORE_NOT_PRESENT ) );
 	} else {
 		if ( level.numConnectedClients == 0 ) {
 			trap_SetConfigstring( CS_SCORES1, va("%i", SCORE_NOT_PRESENT) );
@@ -1076,8 +1076,9 @@ void ExitLevel (void) {
 	level.intermissiontime = 0;
 
 	// reset all the scores so we don't enter the intermission again
-	level.teamScores[TEAM_RED] = 0;
-	level.teamScores[TEAM_BLUE] = 0;
+	for ( i = 0 ; i < TEAM_NUM_TEAMS ; i++ ) {
+		level.teamScores[i] = 0;
+	}
 	for ( i=0 ; i< g_maxclients.integer ; i++ ) {
 		cl = level.clients + i;
 		if ( cl->pers.connected != CON_CONNECTED ) {
@@ -1164,8 +1165,9 @@ void LogExit( const char *string ) {
 	}
 
 	if ( g_gametype.integer >= GT_TEAM ) {
-		G_LogPrintf( "red:%i  blue:%i\n",
-			level.teamScores[TEAM_RED], level.teamScores[TEAM_BLUE] );
+		G_LogPrintf( "red:%i  blue:%i  green:%i  yellow:%i\n",
+			level.teamScores[TEAM_RED], level.teamScores[TEAM_BLUE],
+			level.teamScores[TEAM_GREEN], level.teamScores[TEAM_YELLOW] );
 	}
 
 	for (i=0 ; i < numSorted ; i++) {
@@ -1316,7 +1318,7 @@ qboolean ScoreIsTied( void ) {
 	}
 	
 	if ( g_gametype.integer >= GT_TEAM ) {
-		return level.teamScores[TEAM_RED] == level.teamScores[TEAM_BLUE];
+		return Team_Leading() == TEAM_FREE;
 	}
 
 	a = level.clients[level.sortedClients[0]].ps.persistant[PERS_SCORE];
@@ -1425,16 +1427,12 @@ void CheckExitRules( void ) {
 
 	if ( g_gametype.integer >= GT_CTF && g_capturelimit.integer ) {
 
-		if ( level.teamScores[TEAM_RED] >= g_capturelimit.integer ) {
-			trap_SendServerCommand( -1, "print \"Red hit the capturelimit.\n\"" );
-			LogExit( "Capturelimit hit." );
-			return;
-		}
-
-		if ( level.teamScores[TEAM_BLUE] >= g_capturelimit.integer ) {
-			trap_SendServerCommand( -1, "print \"Blue hit the capturelimit.\n\"" );
-			LogExit( "Capturelimit hit." );
-			return;
+		for ( i = TEAM_RED ; i <= TEAM_YELLOW ; i++ ) {
+			if ( level.teamScores[i] >= g_capturelimit.integer ) {
+				trap_SendServerCommand( -1, va("print \"%s hit the capturelimit.\n\"", TeamName( i ) ) );
+				LogExit( "Capturelimit hit." );
+				return;
+			}
 		}
 	}
 }
@@ -1515,14 +1513,20 @@ void CheckTournament( void ) {
 			return;
 		}
 	} else if ( g_gametype.integer != GT_SINGLE_PLAYER && level.warmupTime != 0 ) {
-		int		counts[TEAM_NUM_TEAMS];
+		int		i;
+		int		teams;
 		qboolean	notEnough = qfalse;
 
 		if ( g_gametype.integer >= GT_TEAM ) {
-			counts[TEAM_BLUE] = TeamCount( -1, TEAM_BLUE );
-			counts[TEAM_RED] = TeamCount( -1, TEAM_RED );
+			/* at least two teams must have players */
+			teams = 0;
+			for ( i = TEAM_RED ; i <= TEAM_YELLOW ; i++ ) {
+				if ( TeamCount( -1, i ) > 0 ) {
+					teams++;
+				}
+			}
 
-			if (counts[TEAM_RED] < 1 || counts[TEAM_BLUE] < 1) {
+			if ( teams < 2 ) {
 				notEnough = qtrue;
 			}
 		} else if ( level.numPlayingClients < 2 ) {

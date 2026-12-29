@@ -590,22 +590,28 @@ PickTeam
 ================
 */
 team_t PickTeam( int ignoreClientNum ) {
-	int		counts[TEAM_NUM_TEAMS];
+	int		team;
+	int		best;
+	int		count;
+	int		bestCount;
 
-	counts[TEAM_BLUE] = TeamCount( ignoreClientNum, TEAM_BLUE );
-	counts[TEAM_RED] = TeamCount( ignoreClientNum, TEAM_RED );
+	/* fewest players, then lowest score */
+	best = TEAM_RED;
+	bestCount = TeamCount( ignoreClientNum, TEAM_RED );
 
-	if ( counts[TEAM_BLUE] > counts[TEAM_RED] ) {
-		return TEAM_RED;
+	for ( team = TEAM_BLUE ; team <= TEAM_YELLOW ; team++ ) {
+		if ( !Team_IsActive( team ) ) {
+			continue;
+		}
+		count = TeamCount( ignoreClientNum, team );
+		if ( count < bestCount ||
+			( count == bestCount && level.teamScores[team] < level.teamScores[best] ) ) {
+			best = team;
+			bestCount = count;
+		}
 	}
-	if ( counts[TEAM_RED] > counts[TEAM_BLUE] ) {
-		return TEAM_BLUE;
-	}
-	// equal team count, so join the team with the lowest score
-	if ( level.teamScores[TEAM_BLUE] > level.teamScores[TEAM_RED] ) {
-		return TEAM_RED;
-	}
-	return TEAM_BLUE;
+
+	return best;
 }
 
 /*

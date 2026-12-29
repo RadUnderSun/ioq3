@@ -89,6 +89,13 @@ void G_ReadSessionData( gclient_t *client ) {
 	client->sess.sessionTeam = (team_t)sessionTeam;
 	client->sess.spectatorState = (spectatorState_t)spectatorState;
 	client->sess.teamLeader = (qboolean)teamLeader;
+
+	/* the new map may not have this team's flag */
+	if ( g_gametype.integer >= GT_TEAM && TEAM_IS_PLAYING( client->sess.sessionTeam )
+		&& !Team_IsActive( client->sess.sessionTeam ) ) {
+		client->sess.sessionTeam = TEAM_SPECTATOR;
+		client->sess.spectatorState = SPECTATOR_FREE;
+	}
 }
 
 

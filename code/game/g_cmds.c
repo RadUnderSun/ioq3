@@ -492,12 +492,9 @@ Let everyone know about a team change
 */
 void BroadcastTeamChange( gclient_t *client, int oldTeam )
 {
-	if ( client->sess.sessionTeam == TEAM_RED ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the red team.\n\"",
-			client->pers.netname) );
-	} else if ( client->sess.sessionTeam == TEAM_BLUE ) {
-		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the blue team.\n\"",
-		client->pers.netname));
+	if ( TEAM_IS_PLAYING( client->sess.sessionTeam ) ) {
+		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the %s team.\n\"",
+			client->pers.netname, Team_CmdName( client->sess.sessionTeam )) );
 	} else if ( client->sess.sessionTeam == TEAM_SPECTATOR && oldTeam != TEAM_SPECTATOR ) {
 		trap_SendServerCommand( -1, va("cp \"%s" S_COLOR_WHITE " joined the spectators.\n\"",
 		client->pers.netname));
@@ -545,30 +542,36 @@ void SetTeam( gentity_t *ent, const char *s ) {
 	} else if ( g_gametype.integer >= GT_TEAM ) {
 		// if running a team game, assign player to one of the teams
 		specState = SPECTATOR_NOT;
-		if ( !Q_stricmp( s, "red" ) || !Q_stricmp( s, "r" ) ) {
-			team = TEAM_RED;
-		} else if ( !Q_stricmp( s, "blue" ) || !Q_stricmp( s, "b" ) ) {
-			team = TEAM_BLUE;
-		} else {
+		team = Team_FromString( s );
+		if ( team == TEAM_FREE ) {
 			// pick the team with the least number of players
 			team = PickTeam( clientNum );
+		} else if ( !Team_IsActive( team ) ) {
+			trap_SendServerCommand( clientNum,
+				"cp \"This team is not available on this map.\n\"" );
+			return;
 		}
 
 		if ( g_teamForceBalance.integer && !client->pers.localClient && !( ent->r.svFlags & SVF_BOT ) ) {
-			int		counts[TEAM_NUM_TEAMS];
+			int		i;
+			int		count;
+			int		minCount;
 
-			counts[TEAM_BLUE] = TeamCount( clientNum, TEAM_BLUE );
-			counts[TEAM_RED] = TeamCount( clientNum, TEAM_RED );
+			minCount = MAX_CLIENTS;
+			for ( i = TEAM_RED ; i <= TEAM_YELLOW ; i++ ) {
+				if ( !Team_IsActive( i ) ) {
+					continue;
+				}
+				count = TeamCount( clientNum, i );
+				if ( count < minCount ) {
+					minCount = count;
+				}
+			}
 
 			// We allow a spread of two
-			if ( team == TEAM_RED && counts[TEAM_RED] - counts[TEAM_BLUE] > 1 ) {
-				trap_SendServerCommand( clientNum, 
-					"cp \"Red team has too many players.\n\"" );
-				return; // ignore the request
-			}
-			if ( team == TEAM_BLUE && counts[TEAM_BLUE] - counts[TEAM_RED] > 1 ) {
-				trap_SendServerCommand( clientNum, 
-					"cp \"Blue team has too many players.\n\"" );
+			if ( TeamCount( clientNum, team ) - minCount > 1 ) {
+				trap_SendServerCommand( clientNum,
+					va("cp \"The %s team has too many players.\n\"", Team_CmdName( team )) );
 				return; // ignore the request
 			}
 
@@ -625,7 +628,7 @@ void SetTeam( gentity_t *ent, const char *s ) {
 	client->sess.spectatorClient = specClient;
 
 	client->sess.teamLeader = qfalse;
-	if ( team == TEAM_RED || team == TEAM_BLUE ) {
+	if ( TEAM_IS_PLAYING( team ) ) {
 		teamLeader = TeamLeader( team );
 		// if there is no team leader or the team leader is a bot and this client is not a bot
 		if ( teamLeader == -1 || ( !(g_entities[clientNum].r.svFlags & SVF_BOT) && (g_entities[teamLeader].r.svFlags & SVF_BOT) ) ) {
@@ -633,7 +636,7 @@ void SetTeam( gentity_t *ent, const char *s ) {
 		}
 	}
 	// make sure there is a team leader on the team the player came from
-	if ( oldTeam == TEAM_RED || oldTeam == TEAM_BLUE ) {
+	if ( TEAM_IS_PLAYING( oldTeam ) ) {
 		CheckTeamLeader( oldTeam );
 	}
 
@@ -691,6 +694,12 @@ void Cmd_Team_f( gentity_t *ent ) {
 			break;
 		case TEAM_RED:
 			trap_SendServerCommand( ent-g_entities, "print \"Red team\n\"" );
+			break;
+		case TEAM_GREEN:
+			trap_SendServerCommand( ent-g_entities, "print \"Green team\n\"" );
+			break;
+		case TEAM_YELLOW:
+			trap_SendServerCommand( ent-g_entities, "print \"Yellow team\n\"" );
 			break;
 		case TEAM_FREE:
 			trap_SendServerCommand( ent-g_entities, "print \"Free team\n\"" );
