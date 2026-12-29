@@ -74,6 +74,8 @@ static void CG_ParseScores( void ) {
 
 	cg.teamScores[0] = atoi( CG_Argv( 2 ) );
 	cg.teamScores[1] = atoi( CG_Argv( 3 ) );
+	cg.teamScores[2] = atoi( CG_ConfigString( CS_SCORES3 ) );
+	cg.teamScores[3] = atoi( CG_ConfigString( CS_SCORES4 ) );
 
 	memset( cg.scores, 0, sizeof( cg.scores ) );
 	for ( i = 0 ; i < cg.numScores ; i++ ) {
@@ -215,11 +217,17 @@ void CG_SetConfigValues( void ) {
 
 	cgs.scores1 = atoi( CG_ConfigString( CS_SCORES1 ) );
 	cgs.scores2 = atoi( CG_ConfigString( CS_SCORES2 ) );
+	cg.teamScores[0] = cgs.scores1;
+	cg.teamScores[1] = cgs.scores2;
+	cg.teamScores[2] = atoi( CG_ConfigString( CS_SCORES3 ) );
+	cg.teamScores[3] = atoi( CG_ConfigString( CS_SCORES4 ) );
 	cgs.levelStartTime = atoi( CG_ConfigString( CS_LEVEL_START_TIME ) );
 	if( cgs.gametype == GT_CTF ) {
 		s = CG_ConfigString( CS_FLAGSTATUS );
-		cgs.redflag = s[0] - '0';
-		cgs.blueflag = s[1] - '0';
+		cgs.redflag = strlen( s ) > 0 ? s[0] - '0' : 0;
+		cgs.blueflag = strlen( s ) > 1 ? s[1] - '0' : 0;
+		cgs.greenflag = strlen( s ) > 2 ? s[2] - '0' : 0;
+		cgs.yellowflag = strlen( s ) > 3 ? s[3] - '0' : 0;
 	}
 #ifdef MISSIONPACK
 	else if( cgs.gametype == GT_1FCTF ) {
@@ -308,8 +316,14 @@ static void CG_ConfigStringModified( void ) {
 		CG_ParseWarmup();
 	} else if ( num == CS_SCORES1 ) {
 		cgs.scores1 = atoi( str );
+		cg.teamScores[0] = cgs.scores1;
 	} else if ( num == CS_SCORES2 ) {
 		cgs.scores2 = atoi( str );
+		cg.teamScores[1] = cgs.scores2;
+	} else if ( num == CS_SCORES3 ) {
+		cg.teamScores[2] = atoi( str );
+	} else if ( num == CS_SCORES4 ) {
+		cg.teamScores[3] = atoi( str );
 	} else if ( num == CS_LEVEL_START_TIME ) {
 		cgs.levelStartTime = atoi( str );
 	} else if ( num == CS_VOTE_TIME ) {
@@ -353,9 +367,11 @@ static void CG_ConfigStringModified( void ) {
 		CG_BuildSpectatorString();
 	} else if ( num == CS_FLAGSTATUS ) {
 		if( cgs.gametype == GT_CTF ) {
-			// format is rb where its red/blue, 0 is at base, 1 is taken, 2 is dropped
-			cgs.redflag = str[0] - '0';
-			cgs.blueflag = str[1] - '0';
+			/* 4CTF format is red/blue/green/yellow; 0 base, 1 taken, 2 dropped. */
+			cgs.redflag = strlen( str ) > 0 ? str[0] - '0' : 0;
+			cgs.blueflag = strlen( str ) > 1 ? str[1] - '0' : 0;
+			cgs.greenflag = strlen( str ) > 2 ? str[2] - '0' : 0;
+			cgs.yellowflag = strlen( str ) > 3 ? str[3] - '0' : 0;
 		}
 #ifdef MISSIONPACK
 		else if( cgs.gametype == GT_1FCTF ) {

@@ -532,7 +532,7 @@ typedef struct {
 	int			scoresRequestTime;
 	int			numScores;
 	int			selectedScore;
-	int			teamScores[2];
+	int			teamScores[4];
 	score_t		scores[MAX_CLIENTS];
 	qboolean	showScores;
 	qboolean	scoreBoardShowing;
@@ -662,9 +662,13 @@ typedef struct {
 #endif
 	qhandle_t	redFlagModel;
 	qhandle_t	blueFlagModel;
+	qhandle_t	greenFlagModel;
+	qhandle_t	yellowFlagModel;
 	qhandle_t	neutralFlagModel;
 	qhandle_t	redFlagShader[3];
 	qhandle_t	blueFlagShader[3];
+	qhandle_t	greenFlagShader[3];
+	qhandle_t	yellowFlagShader[3];
 	qhandle_t	flagShader[4];
 
 	qhandle_t	flagPoleModel;
@@ -1030,6 +1034,7 @@ typedef struct {
 
 	int				scores1, scores2;		// from configstrings
 	int				redflag, blueflag;		// flag status from configstrings
+	int				greenflag, yellowflag;	/* 4CTF flag status from configstrings */
 	int				flagStatus;
 
 	qboolean  newHud;

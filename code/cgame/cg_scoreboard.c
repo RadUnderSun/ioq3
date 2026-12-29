@@ -116,6 +116,20 @@ static void CG_DrawClientScore( int y, score_t *score, float *color, float fade,
 		else {
 			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_BLUE, qfalse );
 		}
+	} else if ( ci->powerups & ( 1 << PW_GREENFLAG ) ) {
+		if( largeFormat ) {
+			CG_DrawFlagModel( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, TEAM_GREEN, qfalse );
+		}
+		else {
+			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_GREEN, qfalse );
+		}
+	} else if ( ci->powerups & ( 1 << PW_YELLOWFLAG ) ) {
+		if( largeFormat ) {
+			CG_DrawFlagModel( iconx, y - ( 32 - BIGCHAR_HEIGHT ) / 2, 32, 32, TEAM_YELLOW, qfalse );
+		}
+		else {
+			CG_DrawFlagModel( iconx, y, 16, 16, TEAM_YELLOW, qfalse );
+		}
 	} else {
 		if ( ci->botSkill > 0 && ci->botSkill <= 5 ) {
 			if ( cg_drawIcons.integer ) {
@@ -265,6 +279,10 @@ Draw the normal in-game scoreboard
 */
 qboolean CG_DrawOldScoreboard( void ) {
 	int		x, y, w, i, n1, n2;
+	int		teamOrder[4];
+	int		teamValues[4];
+	int		j, swapValue;
+	float	*teamColor;
 	float	fade;
 	float	*fadeColor;
 	char	*s;
@@ -326,18 +344,35 @@ qboolean CG_DrawOldScoreboard( void ) {
 			CG_DrawBigString( x, y, s, fade );
 		}
 	} else {
-		if ( cg.teamScores[0] == cg.teamScores[1] ) {
+		if ( cgs.gametype == GT_CTF ) {
+			teamOrder[0] = TEAM_RED;
+			teamOrder[1] = TEAM_BLUE;
+			teamOrder[2] = TEAM_GREEN;
+			teamOrder[3] = TEAM_YELLOW;
+			for ( i = 0; i < 4; i++ ) {
+				s = va( "%s %i", i == 0 ? "RED" : i == 1 ? "BLUE" : i == 2 ? "GREEN" : "YELLOW", cg.teamScores[i] );
+				teamColor = CG_TeamColor( teamOrder[i] );
+				CG_DrawSmallStringColor( 8 + i * 160, 60, s, teamColor );
+			}
+		} else if ( cg.teamScores[0] == cg.teamScores[1] ) {
 			s = va("Teams are tied at %i", cg.teamScores[0] );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
+			x = ( SCREEN_WIDTH - w ) / 2;
+			y = 60;
+			CG_DrawBigString( x, y, s, fade );
 		} else if ( cg.teamScores[0] >= cg.teamScores[1] ) {
 			s = va("Red leads %i to %i",cg.teamScores[0], cg.teamScores[1] );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
+			x = ( SCREEN_WIDTH - w ) / 2;
+			y = 60;
+			CG_DrawBigString( x, y, s, fade );
 		} else {
 			s = va("Blue leads %i to %i",cg.teamScores[1], cg.teamScores[0] );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
+			x = ( SCREEN_WIDTH - w ) / 2;
+			y = 60;
+			CG_DrawBigString( x, y, s, fade );
 		}
-
-		w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
-		x = ( SCREEN_WIDTH - w ) / 2;
-		y = 60;
-		CG_DrawBigString( x, y, s, fade );
 	}
 
 	// scoreboard
@@ -370,8 +405,34 @@ qboolean CG_DrawOldScoreboard( void ) {
 		// teamplay scoreboard
 		//
 		y += lineHeight/2;
-
-		if ( cg.teamScores[0] >= cg.teamScores[1] ) {
+		if ( cgs.gametype == GT_CTF ) {
+			teamOrder[0] = TEAM_RED;
+			teamOrder[1] = TEAM_BLUE;
+			teamOrder[2] = TEAM_GREEN;
+			teamOrder[3] = TEAM_YELLOW;
+			teamValues[0] = cg.teamScores[0];
+			teamValues[1] = cg.teamScores[1];
+			teamValues[2] = cg.teamScores[2];
+			teamValues[3] = cg.teamScores[3];
+			for ( i = 0; i < 4; i++ ) {
+				for ( j = i + 1; j < 4; j++ ) {
+					if ( teamValues[j] > teamValues[i] ) {
+						swapValue = teamValues[i];
+						teamValues[i] = teamValues[j];
+						teamValues[j] = swapValue;
+						swapValue = teamOrder[i];
+						teamOrder[i] = teamOrder[j];
+						teamOrder[j] = swapValue;
+					}
+				}
+			}
+			for ( i = 0; i < 4; i++ ) {
+				n1 = CG_TeamScoreboard( y, teamOrder[i], fade, maxClients, lineHeight );
+				CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f, teamOrder[i] );
+				y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
+				maxClients -= n1;
+			}
+		} else if ( cg.teamScores[0] >= cg.teamScores[1] ) {
 			n1 = CG_TeamScoreboard( y, TEAM_RED, fade, maxClients, lineHeight );
 			CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f, TEAM_RED );
 			y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
@@ -456,6 +517,12 @@ void CG_DrawTourneyScoreboard( void ) {
 	clientInfo_t	*ci;
 	int				y;
 	int				i;
+	int				j;
+	int				tmp;
+	int				teamValues[4];
+	team_t			teamOrder[4];
+	float			*teamColor;
+	const char		*teamName;
 
 	// request more scores regularly
 	if ( cg.scoresRequestTime + 2000 < cg.time ) {
@@ -500,15 +567,52 @@ void CG_DrawTourneyScoreboard( void ) {
 		//
 		// teamplay scoreboard
 		//
-		CG_DrawStringExt( 8, y, "Red Team", color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
-		s = va("%i", cg.teamScores[0] );
-		CG_DrawStringExt( 632 - GIANT_WIDTH * strlen(s), y, s, color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
-		
-		y += 64;
-
-		CG_DrawStringExt( 8, y, "Blue Team", color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
-		s = va("%i", cg.teamScores[1] );
-		CG_DrawStringExt( 632 - GIANT_WIDTH * strlen(s), y, s, color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+		if ( cgs.gametype == GT_CTF ) {
+			teamOrder[0] = TEAM_RED;
+			teamOrder[1] = TEAM_BLUE;
+			teamOrder[2] = TEAM_GREEN;
+			teamOrder[3] = TEAM_YELLOW;
+			teamValues[0] = cg.teamScores[0];
+			teamValues[1] = cg.teamScores[1];
+			teamValues[2] = cg.teamScores[2];
+			teamValues[3] = cg.teamScores[3];
+			for ( i = 0; i < 4; i++ ) {
+				for ( j = i + 1; j < 4; j++ ) {
+					if ( teamValues[j] > teamValues[i] ) {
+						tmp = teamValues[i];
+						teamValues[i] = teamValues[j];
+						teamValues[j] = tmp;
+						tmp = teamOrder[i];
+						teamOrder[i] = teamOrder[j];
+						teamOrder[j] = tmp;
+					}
+				}
+			}
+			for ( i = 0; i < 4; i++ ) {
+				if ( teamOrder[i] == TEAM_RED ) {
+					teamName = "Red Team";
+				} else if ( teamOrder[i] == TEAM_BLUE ) {
+					teamName = "Blue Team";
+				} else if ( teamOrder[i] == TEAM_GREEN ) {
+					teamName = "Green Team";
+				} else {
+					teamName = "Yellow Team";
+				}
+				teamColor = CG_TeamColor( teamOrder[i] );
+				CG_DrawStringExt( 8, y, teamName, teamColor, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+				s = va( "%i", teamValues[i] );
+				CG_DrawStringExt( 632 - GIANT_WIDTH * strlen(s), y, s, teamColor, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+				y += 64;
+			}
+		} else {
+			CG_DrawStringExt( 8, y, "Red Team", color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+			s = va("%i", cg.teamScores[0] );
+			CG_DrawStringExt( 632 - GIANT_WIDTH * strlen(s), y, s, color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+			y += 64;
+			CG_DrawStringExt( 8, y, "Blue Team", color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+			s = va("%i", cg.teamScores[1] );
+			CG_DrawStringExt( 632 - GIANT_WIDTH * strlen(s), y, s, color, qtrue, qtrue, GIANT_WIDTH, GIANT_HEIGHT, 0 );
+		}
 	} else {
 		//
 		// free for all scoreboard

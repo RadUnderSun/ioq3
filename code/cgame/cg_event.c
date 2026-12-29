@@ -519,11 +519,44 @@ also called by CG_CheckPlayerstateEvents
 ==============
 */
 #define	DEBUGNAME(x) if(cg_debugEvents.integer){CG_Printf(x"\n");}
+static const char *CG_CTF4TeamName( int team ) {
+	switch ( team ) {
+	case TEAM_RED:
+		return "Red";
+	case TEAM_BLUE:
+		return "Blue";
+	case TEAM_GREEN:
+		return "Green";
+	case TEAM_YELLOW:
+		return "Yellow";
+	default:
+		return "Unknown";
+	}
+}
+
+static const char *CG_CTF4FlagName( int team ) {
+	switch ( team ) {
+	case TEAM_RED:
+		return "red";
+	case TEAM_BLUE:
+		return "blue";
+	case TEAM_GREEN:
+		return "green";
+	case TEAM_YELLOW:
+		return "yellow";
+	default:
+		return "unknown";
+	}
+}
+
 void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	entityState_t	*es;
 	int				event;
 	vec3_t			dir;
 	const char		*s;
+	int				flagTeam;
+	int				captureTeam;
+	int				localTeam;
 	int				clientNum;
 	clientInfo_t	*ci;
 
@@ -1143,6 +1176,60 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 					break;
 				case GTS_TEAMS_ARE_TIED:
 					CG_AddBufferedSound( cgs.media.teamsTiedSound );
+					break;
+				case GTS_CTF4_CAPTURE:
+					flagTeam = es->generic1;
+					captureTeam = es->otherEntityNum2;
+					localTeam = cg.snap->ps.persistant[PERS_TEAM];
+					if ( captureTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.captureYourTeamSound );
+					} else {
+						CG_AddBufferedSound( cgs.media.captureOpponentSound );
+					}
+					CG_CenterPrint( va( "%s captured the %s flag", CG_CTF4TeamName( captureTeam ), CG_CTF4FlagName( flagTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
+					break;
+				case GTS_CTF4_RETURN:
+					flagTeam = es->generic1;
+					localTeam = cg.snap->ps.persistant[PERS_TEAM];
+					if ( flagTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.returnYourTeamSound );
+					} else {
+						CG_AddBufferedSound( cgs.media.returnOpponentSound );
+					}
+					CG_CenterPrint( va( "%s flag returned", CG_CTF4TeamName( flagTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
+					break;
+				case GTS_CTF4_TAKEN:
+					flagTeam = es->generic1;
+					captureTeam = es->otherEntityNum2;
+					localTeam = cg.snap->ps.persistant[PERS_TEAM];
+					if ( captureTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.yourTeamTookEnemyFlagSound );
+					} else if ( flagTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.enemyTookYourFlagSound );
+					} else {
+						CG_AddBufferedSound( cgs.media.takenOpponentSound );
+					}
+					CG_CenterPrint( va( "%s took the %s flag", CG_CTF4TeamName( captureTeam ), CG_CTF4FlagName( flagTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
+					break;
+				case GTS_CTF4_SCORED:
+					captureTeam = es->generic1;
+					localTeam = cg.snap->ps.persistant[PERS_TEAM];
+					if ( captureTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.captureYourTeamSound );
+					} else {
+						CG_AddBufferedSound( cgs.media.captureOpponentSound );
+					}
+					CG_CenterPrint( va( "%s team scored", CG_CTF4TeamName( captureTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
+					break;
+				case GTS_CTF4_TOOK_LEAD:
+					captureTeam = es->generic1;
+					localTeam = cg.snap->ps.persistant[PERS_TEAM];
+					if ( captureTeam == localTeam ) {
+						CG_AddBufferedSound( cgs.media.captureYourTeamSound );
+					} else {
+						CG_AddBufferedSound( cgs.media.captureOpponentSound );
+					}
+					CG_CenterPrint( va( "%s team takes the lead", CG_CTF4TeamName( captureTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
 					break;
 #ifdef MISSIONPACK
 				case GTS_KAMIKAZE:

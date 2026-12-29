@@ -316,19 +316,24 @@ static qboolean	CG_FindClientModelFile( char *filename, int length, clientInfo_t
 
 	if ( cgs.gametype >= GT_TEAM ) {
 		switch ( ci->team ) {
-			case TEAM_BLUE: {
+			case TEAM_BLUE:
 				team = "blue";
 				break;
-			}
-			default: {
+			case TEAM_GREEN:
+				team = "green";
+				break;
+			case TEAM_YELLOW:
+				team = "yellow";
+				break;
+			default:
 				team = "red";
 				break;
-			}
 		}
 	}
 	else {
 		team = "default";
 	}
+teamSearch:
 	charactersFolder = "";
 	while(1) {
 		for ( i = 0; i < 2; i++ ) {
@@ -377,6 +382,11 @@ static qboolean	CG_FindClientModelFile( char *filename, int length, clientInfo_t
 		charactersFolder = "characters/";
 	}
 
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && Q_stricmp( team, "default" ) ) {
+		team = "default";
+		goto teamSearch;
+	}
+
 	return qfalse;
 }
 
@@ -386,19 +396,24 @@ CG_FindClientHeadFile
 ==========================
 */
 static qboolean	CG_FindClientHeadFile( char *filename, int length, clientInfo_t *ci, const char *teamName, const char *headModelName, const char *headSkinName, const char *base, const char *ext ) {
-	char *team, *headsFolder;
+	char *team, *headsFolder, *headFolderStart;
+	const char *headPath;
 	int i;
 
 	if ( cgs.gametype >= GT_TEAM ) {
 		switch ( ci->team ) {
-			case TEAM_BLUE: {
+			case TEAM_BLUE:
 				team = "blue";
 				break;
-			}
-			default: {
+			case TEAM_GREEN:
+				team = "green";
+				break;
+			case TEAM_YELLOW:
+				team = "yellow";
+				break;
+			default:
 				team = "red";
 				break;
-			}
 		}
 	}
 	else {
@@ -406,37 +421,41 @@ static qboolean	CG_FindClientHeadFile( char *filename, int length, clientInfo_t 
 	}
 
 	if ( headModelName[0] == '*' ) {
-		headsFolder = "heads/";
-		headModelName++;
+		headPath = headModelName + 1;
+		headFolderStart = "heads/";
 	}
 	else {
-		headsFolder = "";
+		headPath = headModelName;
+		headFolderStart = "";
 	}
+
+headSearch:
+	headsFolder = headFolderStart;
 	while(1) {
 		for ( i = 0; i < 2; i++ ) {
 			if ( i == 0 && teamName && *teamName ) {
-				Com_sprintf( filename, length, "models/players/%s%s/%s/%s%s_%s.%s", headsFolder, headModelName, headSkinName, teamName, base, team, ext );
+				Com_sprintf( filename, length, "models/players/%s%s/%s/%s%s_%s.%s", headsFolder, headPath, headSkinName, teamName, base, team, ext );
 			}
 			else {
-				Com_sprintf( filename, length, "models/players/%s%s/%s/%s_%s.%s", headsFolder, headModelName, headSkinName, base, team, ext );
+				Com_sprintf( filename, length, "models/players/%s%s/%s/%s_%s.%s", headsFolder, headPath, headSkinName, base, team, ext );
 			}
 			if ( CG_FileExists( filename ) ) {
 				return qtrue;
 			}
 			if ( cgs.gametype >= GT_TEAM ) {
-				if ( i == 0 &&  teamName && *teamName ) {
-					Com_sprintf( filename, length, "models/players/%s%s/%s%s_%s.%s", headsFolder, headModelName, teamName, base, team, ext );
+				if ( i == 0 && teamName && *teamName ) {
+					Com_sprintf( filename, length, "models/players/%s%s/%s%s_%s.%s", headsFolder, headPath, teamName, base, team, ext );
 				}
 				else {
-					Com_sprintf( filename, length, "models/players/%s%s/%s_%s.%s", headsFolder, headModelName, base, team, ext );
+					Com_sprintf( filename, length, "models/players/%s%s/%s_%s.%s", headsFolder, headPath, base, team, ext );
 				}
 			}
 			else {
 				if ( i == 0 && teamName && *teamName ) {
-					Com_sprintf( filename, length, "models/players/%s%s/%s%s_%s.%s", headsFolder, headModelName, teamName, base, headSkinName, ext );
+					Com_sprintf( filename, length, "models/players/%s%s/%s%s_%s.%s", headsFolder, headPath, teamName, base, headSkinName, ext );
 				}
 				else {
-					Com_sprintf( filename, length, "models/players/%s%s/%s_%s.%s", headsFolder, headModelName, base, headSkinName, ext );
+					Com_sprintf( filename, length, "models/players/%s%s/%s_%s.%s", headsFolder, headPath, base, headSkinName, ext );
 				}
 			}
 			if ( CG_FileExists( filename ) ) {
@@ -446,11 +465,15 @@ static qboolean	CG_FindClientHeadFile( char *filename, int length, clientInfo_t 
 				break;
 			}
 		}
-		// if tried the heads folder first
 		if ( headsFolder[0] ) {
 			break;
 		}
 		headsFolder = "heads/";
+	}
+
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && Q_stricmp( team, "default" ) ) {
+		team = "default";
+		goto headSearch;
 	}
 
 	return qfalse;
@@ -1889,6 +1912,17 @@ static void CG_PlayerPowerups( centity_t *cent, refEntity_t *torso ) {
 			CG_TrailItem( cent, cgs.media.neutralFlagModel );
 		}
 		trap_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 1.0, 1.0, 1.0 );
+	}
+
+	/* Green and yellow use the standard trailing flag models. */
+	if ( powerups & ( 1 << PW_GREENFLAG ) ) {
+		CG_TrailItem( cent, cgs.media.greenFlagModel );
+		trap_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 0.2f, 1.0f, 0.2f );
+	}
+
+	if ( powerups & ( 1 << PW_YELLOWFLAG ) ) {
+		CG_TrailItem( cent, cgs.media.yellowFlagModel );
+		trap_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 1.0f, 1.0f, 0.2f );
 	}
 
 	// haste leaves smoke trails

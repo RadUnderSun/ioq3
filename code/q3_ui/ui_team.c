@@ -33,6 +33,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_JOINBLUE		101
 #define ID_JOINGAME		102
 #define ID_SPECTATE		103
+#define ID_JOINGREEN		104
+#define ID_JOINYELLOW		105
 
 
 typedef struct
@@ -41,6 +43,8 @@ typedef struct
 	menubitmap_s	frame;
 	menutext_s		joinred;
 	menutext_s		joinblue;
+	menutext_s		joingreen;
+	menutext_s		joinyellow;
 	menutext_s		joingame;
 	menutext_s		spectate;
 } teammain_t;
@@ -65,6 +69,16 @@ static void TeamMain_MenuEvent( void* ptr, int event ) {
 
 	case ID_JOINBLUE:
 		trap_Cmd_ExecuteText( EXEC_APPEND, "cmd team blue\n" );
+		UI_ForceMenuOff();
+		break;
+
+	case ID_JOINGREEN:
+		trap_Cmd_ExecuteText( EXEC_APPEND, "cmd team green\n" );
+		UI_ForceMenuOff();
+		break;
+
+	case ID_JOINYELLOW:
+		trap_Cmd_ExecuteText( EXEC_APPEND, "cmd team yellow\n" );
 		UI_ForceMenuOff();
 		break;
 
@@ -130,6 +144,28 @@ void TeamMain_MenuInit( void ) {
 	s_teammain.joinblue.color            = colorRed;
 	y += 20;
 
+	s_teammain.joingreen.generic.type     = MTYPE_PTEXT;
+	s_teammain.joingreen.generic.flags    = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_teammain.joingreen.generic.id       = ID_JOINGREEN;
+	s_teammain.joingreen.generic.callback = TeamMain_MenuEvent;
+	s_teammain.joingreen.generic.x        = 320;
+	s_teammain.joingreen.generic.y        = y;
+	s_teammain.joingreen.string           = "JOIN GREEN";
+	s_teammain.joingreen.style            = UI_CENTER|UI_SMALLFONT;
+	s_teammain.joingreen.color            = colorRed;
+	y += 20;
+
+	s_teammain.joinyellow.generic.type     = MTYPE_PTEXT;
+	s_teammain.joinyellow.generic.flags    = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_teammain.joinyellow.generic.id       = ID_JOINYELLOW;
+	s_teammain.joinyellow.generic.callback = TeamMain_MenuEvent;
+	s_teammain.joinyellow.generic.x        = 320;
+	s_teammain.joinyellow.generic.y        = y;
+	s_teammain.joinyellow.string           = "JOIN YELLOW";
+	s_teammain.joinyellow.style            = UI_CENTER|UI_SMALLFONT;
+	s_teammain.joinyellow.color            = colorRed;
+	y += 20;
+
 	s_teammain.joingame.generic.type     = MTYPE_PTEXT;
 	s_teammain.joingame.generic.flags    = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_teammain.joingame.generic.id       = ID_JOINGAME;
@@ -161,18 +197,32 @@ void TeamMain_MenuInit( void ) {
 	case GT_TOURNAMENT:
 		s_teammain.joinred.generic.flags  |= QMF_GRAYED;
 		s_teammain.joinblue.generic.flags |= QMF_GRAYED;
+		s_teammain.joingreen.generic.flags |= QMF_GRAYED;
+		s_teammain.joinyellow.generic.flags |= QMF_GRAYED;
+		break;
+
+	case GT_TEAM:
+		s_teammain.joingreen.generic.flags |= QMF_GRAYED;
+		s_teammain.joinyellow.generic.flags |= QMF_GRAYED;
+		s_teammain.joingame.generic.flags |= QMF_GRAYED;
+		break;
+
+	case GT_CTF:
+		s_teammain.joingame.generic.flags |= QMF_GRAYED;
 		break;
 
 	default:
-	case GT_TEAM:
-	case GT_CTF:
 		s_teammain.joingame.generic.flags |= QMF_GRAYED;
+		s_teammain.joingreen.generic.flags |= QMF_GRAYED;
+		s_teammain.joinyellow.generic.flags |= QMF_GRAYED;
 		break;
 	}
 
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.frame );
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.joinred );
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.joinblue );
+	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.joingreen );
+	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.joinyellow );
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.joingame );
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.spectate );
 }

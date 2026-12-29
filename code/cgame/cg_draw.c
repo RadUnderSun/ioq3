@@ -367,30 +367,34 @@ void CG_DrawFlagModel( float x, float y, float w, float h, int team, qboolean fo
 
 		VectorClear( angles );
 
-		cm = cgs.media.redFlagModel;
-
-		// offset the origin y and z to center the flag
-		trap_R_ModelBounds( cm, mins, maxs );
-
-		origin[2] = -0.5 * ( mins[2] + maxs[2] );
-		origin[1] = 0.5 * ( mins[1] + maxs[1] );
-
-		// calculate distance so the flag nearly fills the box
-		// assume heads are taller than wide
-		len = 0.5 * ( maxs[2] - mins[2] );		
-		origin[0] = len / 0.268;	// len / tan( fov/2 )
-
-		angles[YAW] = 60 * sin( cg.time / 2000.0 );;
-
 		if( team == TEAM_RED ) {
 			handle = cgs.media.redFlagModel;
 		} else if( team == TEAM_BLUE ) {
 			handle = cgs.media.blueFlagModel;
+		} else if( team == TEAM_GREEN ) {
+			handle = cgs.media.greenFlagModel;
+		} else if( team == TEAM_YELLOW ) {
+			handle = cgs.media.yellowFlagModel;
 		} else if( team == TEAM_FREE ) {
 			handle = cgs.media.neutralFlagModel;
 		} else {
 			return;
 		}
+		if ( !handle ) {
+			return;
+		}
+		cm = handle;
+
+		/* Offset the origin to center the flag in the preview. */
+		trap_R_ModelBounds( cm, mins, maxs );
+
+		origin[2] = -0.5 * ( mins[2] + maxs[2] );
+		origin[1] = 0.5 * ( mins[1] + maxs[1] );
+
+		len = 0.5 * ( maxs[2] - mins[2] );
+		origin[0] = len / 0.268;
+
+		angles[YAW] = 60 * sin( cg.time / 2000.0 );
 		CG_Draw3DModel( x, y, w, h, handle, 0, origin, angles );
 	} else if ( cg_drawIcons.integer ) {
 		gitem_t *item;
@@ -399,6 +403,10 @@ void CG_DrawFlagModel( float x, float y, float w, float h, int team, qboolean fo
 			item = BG_FindItemForPowerup( PW_REDFLAG );
 		} else if( team == TEAM_BLUE ) {
 			item = BG_FindItemForPowerup( PW_BLUEFLAG );
+		} else if( team == TEAM_GREEN ) {
+			item = BG_FindItemForPowerup( PW_GREENFLAG );
+		} else if( team == TEAM_YELLOW ) {
+			item = BG_FindItemForPowerup( PW_YELLOWFLAG );
 		} else if( team == TEAM_FREE ) {
 			item = BG_FindItemForPowerup( PW_NEUTRALFLAG );
 		} else {
@@ -501,6 +509,14 @@ void CG_DrawTeamBackground( int x, int y, int w, int h, float alpha, int team )
 		hcolor[0] = 0;
 		hcolor[1] = 0;
 		hcolor[2] = 1;
+	} else if ( team == TEAM_GREEN ) {
+		hcolor[0] = 0;
+		hcolor[1] = 1;
+		hcolor[2] = 0;
+	} else if ( team == TEAM_YELLOW ) {
+		hcolor[0] = 1;
+		hcolor[1] = 1;
+		hcolor[2] = 0;
 	} else {
 		return;
 	}
@@ -560,6 +576,10 @@ static void CG_DrawStatusBar( void ) {
 		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_RED );
 	} else if( cg.predictedPlayerState.powerups[PW_BLUEFLAG] ) {
 		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_BLUE );
+	} else if( cg.predictedPlayerState.powerups[PW_GREENFLAG] ) {
+		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_GREEN );
+	} else if( cg.predictedPlayerState.powerups[PW_YELLOWFLAG] ) {
+		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_YELLOW );
 	} else if( cg.predictedPlayerState.powerups[PW_NEUTRALFLAG] ) {
 		CG_DrawStatusBarFlag( 185 + CHAR_WIDTH*3 + TEXT_ICON_SPACE + ICON_SIZE, TEAM_FREE );
 	}
@@ -812,13 +832,14 @@ static float CG_DrawTeamOverlay( float y, qboolean right, qboolean upper ) {
 	clientInfo_t *ci;
 	gitem_t	*item;
 	int ret_y, count;
+	float *teamColor;
 
 	if ( !cg_drawTeamOverlay.integer ) {
 		return y;
 	}
 
-	if ( cg.snap->ps.persistant[PERS_TEAM] != TEAM_RED && cg.snap->ps.persistant[PERS_TEAM] != TEAM_BLUE ) {
-		return y; // Not on any team
+	if ( !TEAM_IS_PLAYING( cg.snap->ps.persistant[PERS_TEAM] ) ) {
+		return y; /* Not on a playing team */
 	}
 
 	plyrs = 0;
@@ -872,17 +893,11 @@ static float CG_DrawTeamOverlay( float y, qboolean right, qboolean upper ) {
 		ret_y = y;
 	}
 
-	if ( cg.snap->ps.persistant[PERS_TEAM] == TEAM_RED ) {
-		hcolor[0] = 1.0f;
-		hcolor[1] = 0.0f;
-		hcolor[2] = 0.0f;
-		hcolor[3] = 0.33f;
-	} else { // if ( cg.snap->ps.persistant[PERS_TEAM] == TEAM_BLUE )
-		hcolor[0] = 0.0f;
-		hcolor[1] = 0.0f;
-		hcolor[2] = 1.0f;
-		hcolor[3] = 0.33f;
-	}
+	teamColor = CG_TeamColor( cg.snap->ps.persistant[PERS_TEAM] );
+	hcolor[0] = teamColor[0];
+	hcolor[1] = teamColor[1];
+	hcolor[2] = teamColor[2];
+	hcolor[3] = 0.33f;
 	trap_R_SetColor( hcolor );
 	CG_DrawPic( x, y, w, h, cgs.media.teamStatusBar );
 	trap_R_SetColor( NULL );
@@ -1020,6 +1035,9 @@ static float CG_DrawScores( float y ) {
 	int			s1, s2, score;
 	int			x, w;
 	int			v;
+	int			i, team, flagStatus;
+	qhandle_t	flagShader;
+	float		*teamColor;
 	vec4_t		color;
 	float		y1;
 	gitem_t		*item;
@@ -1031,8 +1049,62 @@ static float CG_DrawScores( float y ) {
 
 	y1 = y;
 
-	// draw from the right side to left
-	if ( cgs.gametype >= GT_TEAM ) {
+	/* Draw team scores from right to left. */
+	if ( cgs.gametype == GT_CTF ) {
+		x = 640;
+		for ( i = 3; i >= 0; i-- ) {
+			switch ( i ) {
+			case 0:
+				team = TEAM_RED;
+				flagStatus = cgs.redflag;
+				flagShader = ( flagStatus >= 0 && flagStatus <= 2 ) ? cgs.media.redFlagShader[flagStatus] : 0;
+				break;
+			case 1:
+				team = TEAM_BLUE;
+				flagStatus = cgs.blueflag;
+				flagShader = ( flagStatus >= 0 && flagStatus <= 2 ) ? cgs.media.blueFlagShader[flagStatus] : 0;
+				break;
+			case 2:
+				team = TEAM_GREEN;
+				flagStatus = cgs.greenflag;
+				flagShader = ( flagStatus >= 0 && flagStatus <= 2 ) ? cgs.media.greenFlagShader[flagStatus] : 0;
+				break;
+			default:
+				team = TEAM_YELLOW;
+				flagStatus = cgs.yellowflag;
+				flagShader = ( flagStatus >= 0 && flagStatus <= 2 ) ? cgs.media.yellowFlagShader[flagStatus] : 0;
+				break;
+			}
+
+			teamColor = CG_TeamColor( team );
+			color[0] = teamColor[0];
+			color[1] = teamColor[1];
+			color[2] = teamColor[2];
+			color[3] = 0.33f;
+			s = va( "%2i", cg.teamScores[i] );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH + 8;
+			x -= w;
+			CG_FillRect( x, y-4, w, BIGCHAR_HEIGHT+8, color );
+			if ( cg.snap->ps.persistant[PERS_TEAM] == team ) {
+				CG_DrawPic( x, y-4, w, BIGCHAR_HEIGHT+8, cgs.media.selectShader );
+			}
+			CG_DrawBigString( x + 4, y, s, 1.0F );
+
+			if ( flagShader ) {
+				y1 = y - BIGCHAR_HEIGHT - 8;
+				CG_DrawPic( x, y1-4, w, BIGCHAR_HEIGHT+8, flagShader );
+			}
+		}
+
+		v = cgs.capturelimit;
+		if ( v ) {
+			s = va( "%2i", v );
+			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH + 8;
+			x -= w;
+			CG_DrawBigString( x + 4, y, s, 1.0F );
+		}
+
+	} else if ( cgs.gametype >= GT_TEAM ) {
 		x = 640;
 		color[0] = 0.0f;
 		color[1] = 0.0f;
@@ -1355,6 +1427,7 @@ static void CG_DrawTeamInfo( void ) {
 	int h;
 	int i;
 	vec4_t		hcolor;
+	float	*teamColor;
 	int		chatHeight;
 
 #define CHATLOC_Y 420 // bottom end
@@ -1374,22 +1447,11 @@ static void CG_DrawTeamInfo( void ) {
 
 		h = (cgs.teamChatPos - cgs.teamLastChatPos) * TINYCHAR_HEIGHT;
 
-		if ( cgs.clientinfo[cg.clientNum].team == TEAM_RED ) {
-			hcolor[0] = 1.0f;
-			hcolor[1] = 0.0f;
-			hcolor[2] = 0.0f;
-			hcolor[3] = 0.33f;
-		} else if ( cgs.clientinfo[cg.clientNum].team == TEAM_BLUE ) {
-			hcolor[0] = 0.0f;
-			hcolor[1] = 0.0f;
-			hcolor[2] = 1.0f;
-			hcolor[3] = 0.33f;
-		} else {
-			hcolor[0] = 0.0f;
-			hcolor[1] = 1.0f;
-			hcolor[2] = 0.0f;
-			hcolor[3] = 0.33f;
-		}
+		teamColor = CG_TeamColor( cgs.clientinfo[cg.clientNum].team );
+		hcolor[0] = teamColor[0];
+		hcolor[1] = teamColor[1];
+		hcolor[2] = teamColor[2];
+		hcolor[3] = 0.33f;
 
 		trap_R_SetColor( hcolor );
 		CG_DrawPic( CHATLOC_X, CHATLOC_Y - h, 640, h, cgs.media.teamStatusBar );
@@ -2589,6 +2651,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
 		CG_DrawTeamInfo();
 #endif
 	}
+
 
 	CG_DrawVote();
 	CG_DrawTeamVote();
