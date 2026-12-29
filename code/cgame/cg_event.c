@@ -1225,9 +1225,9 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 					captureTeam = es->generic1;
 					localTeam = cg.snap->ps.persistant[PERS_TEAM];
 					if ( captureTeam == localTeam ) {
-						CG_AddBufferedSound( cgs.media.captureYourTeamSound );
+						CG_AddBufferedSound( cgs.media.takenLeadSound );
 					} else {
-						CG_AddBufferedSound( cgs.media.captureOpponentSound );
+						CG_AddBufferedSound( cgs.media.lostLeadSound );
 					}
 					CG_CenterPrint( va( "%s team takes the lead", CG_CTF4TeamName( captureTeam ) ), SCREEN_HEIGHT * 0.30, BIGCHAR_WIDTH );
 					break;

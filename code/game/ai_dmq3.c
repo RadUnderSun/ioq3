@@ -48,6 +48,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ai_cmd.h"
 #include "ai_dmnet.h"
 #include "ai_team.h"
+#include "g_team.h"
 //
 #include "chars.h"				//characteristics
 #include "inv.h"				//indexes into the inventory
@@ -91,6 +92,8 @@ int max_bspmodelindex;			//maximum BSP model index
 //CTF flag goals
 bot_goal_t ctf_redflag;
 bot_goal_t ctf_blueflag;
+bot_goal_t ctf_greenflag;
+bot_goal_t ctf_yellowflag;
 #ifdef MISSIONPACK
 bot_goal_t ctf_neutralflag;
 bot_goal_t redobelisk;
@@ -128,10 +131,7 @@ BotCTFCarryingFlag
 */
 int BotCTFCarryingFlag(bot_state_t *bs) {
 	if (gametype != GT_CTF) return CTF_FLAG_NONE;
-
-	if (bs->inventory[INVENTORY_REDFLAG] > 0) return CTF_FLAG_RED;
-	else if (bs->inventory[INVENTORY_BLUEFLAG] > 0) return CTF_FLAG_BLUE;
-	return CTF_FLAG_NONE;
+	return BG_CarriedFlagTeam(bs->cur_ps.powerups);
 }
 
 /*
@@ -140,17 +140,12 @@ BotTeam
 ==================
 */
 int BotTeam(bot_state_t *bs) {
-
+	int team;
 	if (bs->client < 0 || bs->client >= MAX_CLIENTS) {
-		return qfalse;
+		return TEAM_FREE;
 	}
-
-    if (level.clients[bs->client].sess.sessionTeam == TEAM_RED) {
-		return TEAM_RED;
-	} else if (level.clients[bs->client].sess.sessionTeam == TEAM_BLUE) {
-		return TEAM_BLUE;
-	}
-
+	team = level.clients[bs->client].sess.sessionTeam;
+	if (TEAM_IS_PLAYING(team) && Team_IsActive(team)) return team;
 	return TEAM_FREE;
 }
 
@@ -160,11 +155,18 @@ BotOppositeTeam
 ==================
 */
 int BotOppositeTeam(bot_state_t *bs) {
-	switch(BotTeam(bs)) {
-		case TEAM_RED: return TEAM_BLUE;
-		case TEAM_BLUE: return TEAM_RED;
-		default: return TEAM_FREE;
+	int myTeam, team, i, start;
+
+	myTeam = BotTeam(bs);
+	if (!TEAM_IS_PLAYING(myTeam)) return TEAM_FREE;
+	start = bs->client % (TEAM_YELLOW - TEAM_RED + 1);
+	for (i = 0; i < TEAM_YELLOW - TEAM_RED + 1; i++) {
+		team = TEAM_RED + ((start + i) % (TEAM_YELLOW - TEAM_RED + 1));
+		if (team != myTeam && TEAM_IS_PLAYING(team) && Team_IsActive(team)) {
+			return team;
+		}
 	}
+	return TEAM_FREE;
 }
 
 /*
@@ -173,11 +175,12 @@ BotEnemyFlag
 ==================
 */
 bot_goal_t *BotEnemyFlag(bot_state_t *bs) {
-	if (BotTeam(bs) == TEAM_RED) {
-		return &ctf_blueflag;
-	}
-	else {
-		return &ctf_redflag;
+	switch (BotOppositeTeam(bs)) {
+		case TEAM_RED: return &ctf_redflag;
+		case TEAM_BLUE: return &ctf_blueflag;
+		case TEAM_GREEN: return &ctf_greenflag;
+		case TEAM_YELLOW: return &ctf_yellowflag;
+		default: return NULL;
 	}
 }
 
@@ -187,12 +190,23 @@ BotTeamFlag
 ==================
 */
 bot_goal_t *BotTeamFlag(bot_state_t *bs) {
-	if (BotTeam(bs) == TEAM_RED) {
-		return &ctf_redflag;
+	switch (BotTeam(bs)) {
+		case TEAM_RED: return &ctf_redflag;
+		case TEAM_BLUE: return &ctf_blueflag;
+		case TEAM_GREEN: return &ctf_greenflag;
+		case TEAM_YELLOW: return &ctf_yellowflag;
+		default: return NULL;
 	}
-	else {
-		return &ctf_blueflag;
-	}
+}
+
+static int BotFlagStatus(int team) {
+	char status[8];
+	int index;
+	if (!TEAM_IS_PLAYING(team) || !Team_IsActive(team)) return 0;
+	trap_GetConfigstring(CS_FLAGSTATUS, status, sizeof(status));
+	index = team - TEAM_RED;
+	if ((int)strlen(status) <= index || status[index] < '0' || status[index] > '2') return 0;
+	return status[index] - '0';
 }
 
 
@@ -221,10 +235,10 @@ EntityCarriesFlag
 ==================
 */
 qboolean EntityCarriesFlag(aas_entityinfo_t *entinfo) {
-	if ( entinfo->powerups & ( 1 << PW_REDFLAG ) )
-		return qtrue;
-	if ( entinfo->powerups & ( 1 << PW_BLUEFLAG ) )
-		return qtrue;
+	if ( entinfo->powerups & ( 1 << BG_FlagPowerup(TEAM_RED) ) ) return qtrue;
+	if ( entinfo->powerups & ( 1 << BG_FlagPowerup(TEAM_BLUE) ) ) return qtrue;
+	if ( entinfo->powerups & ( 1 << BG_FlagPowerup(TEAM_GREEN) ) ) return qtrue;
+	if ( entinfo->powerups & ( 1 << BG_FlagPowerup(TEAM_YELLOW) ) ) return qtrue;
 #ifdef MISSIONPACK
 	if ( entinfo->powerups & ( 1 << PW_NEUTRALFLAG ) )
 		return qtrue;
@@ -498,6 +512,9 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 	int flagstatus, c;
 	vec3_t dir;
 	aas_entityinfo_t entinfo;
+	bot_goal_t *teamFlag, *enemyFlag;
+	teamFlag = BotTeamFlag(bs);
+	enemyFlag = BotEnemyFlag(bs);
 
 	//when carrying a flag in ctf the bot should rush to the base
 	if (BotCTFCarryingFlag(bs)) {
@@ -510,11 +527,8 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 			bs->decisionmaker = bs->client;
 			bs->ordered = qfalse;
 			//
-			switch(BotTeam(bs)) {
-				case TEAM_RED: VectorSubtract(bs->origin, ctf_blueflag.origin, dir); break;
-				case TEAM_BLUE: VectorSubtract(bs->origin, ctf_redflag.origin, dir); break;
-				default: VectorSet(dir, 999, 999, 999); break;
-			}
+			if (enemyFlag) VectorSubtract(bs->origin, enemyFlag->origin, dir);
+			else VectorSet(dir, 999, 999, 999);
 			// if the bot picked up the flag very close to the enemy base
 			if ( VectorLength(dir) < 128 ) {
 				// get an alternative route goal through the enemy base
@@ -527,8 +541,7 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 			BotVoiceChat(bs, -1, VOICECHAT_IHAVEFLAG);
 		}
 		else if (bs->rushbaseaway_time > FloatTime()) {
-			if (BotTeam(bs) == TEAM_RED) flagstatus = bs->redflagstatus;
-			else flagstatus = bs->blueflagstatus;
+			flagstatus = BotFlagStatus(BotTeam(bs));
 			//if the flag is back
 			if (flagstatus == 0) {
 				bs->rushbaseaway_time = 0;
@@ -545,16 +558,14 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 		}
 	}
 	//
-	if (BotTeam(bs) == TEAM_RED) flagstatus = bs->redflagstatus * 2 + bs->blueflagstatus;
-	else flagstatus = bs->blueflagstatus * 2 + bs->redflagstatus;
+	flagstatus = BotFlagStatus(BotTeam(bs)) * 2 + BotFlagStatus(BotOppositeTeam(bs));
 	//if our team has the enemy flag and our flag is at the base
 	if (flagstatus == 1) {
 		//
 		if (bs->owndecision_time < FloatTime()) {
 			//if Not defending the base already
 			if (!(bs->ltgtype == LTG_DEFENDKEYAREA &&
-					(bs->teamgoal.number == ctf_redflag.number ||
-					bs->teamgoal.number == ctf_blueflag.number))) {
+					(teamFlag && bs->teamgoal.number == teamFlag->number))) {
 				//if there is a visible team mate flag carrier
 				c = BotTeamFlagCarrierVisible(bs);
 				if (c >= 0 &&
@@ -736,7 +747,7 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 	}
 	//get the flag or defend the base
 	rnd = random();
-	if (rnd < l1 && ctf_redflag.areanum && ctf_blueflag.areanum) {
+	if (rnd < l1 && enemyFlag && enemyFlag->areanum) {
 		bs->decisionmaker = bs->client;
 		bs->ordered = qfalse;
 		bs->ltgtype = LTG_GETFLAG;
@@ -746,12 +757,10 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 		BotGetAlternateRouteGoal(bs, BotOppositeTeam(bs));
 		BotSetTeamStatus(bs);
 	}
-	else if (rnd < l2 && ctf_redflag.areanum && ctf_blueflag.areanum) {
+	else if (rnd < l2 && teamFlag && teamFlag->areanum) {
 		bs->decisionmaker = bs->client;
 		bs->ordered = qfalse;
-		//
-		if (BotTeam(bs) == TEAM_RED) memcpy(&bs->teamgoal, &ctf_redflag, sizeof(bot_goal_t));
-		else memcpy(&bs->teamgoal, &ctf_blueflag, sizeof(bot_goal_t));
+		memcpy(&bs->teamgoal, teamFlag, sizeof(bot_goal_t));
 		//set the ltg type
 		bs->ltgtype = LTG_DEFENDKEYAREA;
 		//set the time the bot stops defending the base
@@ -1936,10 +1945,8 @@ void BotUseInvulnerability(bot_state_t *bs) {
 		if (c >= 0)
 			return;
 		//if near enemy flag and the flag is visible
-		switch(BotTeam(bs)) {
-			case TEAM_RED: goal = &ctf_blueflag; break;
-			default: goal = &ctf_redflag; break;
-		}
+		goal = BotEnemyFlag(bs);
+		if (!goal || !goal->areanum) return;
 		//if the obelisk is visible
 		VectorCopy(goal->origin, target);
 		target[2] += 1;
@@ -3074,6 +3081,8 @@ int BotTeamFlagCarrierVisible(bot_state_t *bs) {
 		//if this player is carrying a flag
 		if (!EntityCarriesFlag(&entinfo))
 			continue;
+		if (TEAM_IS_PLAYING(BotTeam(bs)) && !(entinfo.powerups & (1 << BG_FlagPowerup(BotTeam(bs)))))
+			continue;
 		//if the flag carrier is not on the same team
 		if (!BotSameTeam(bs, i))
 			continue;
@@ -3125,6 +3134,11 @@ int BotEnemyFlagCarrierVisible(bot_state_t *bs) {
 	int i;
 	float vis;
 	aas_entityinfo_t entinfo;
+	int flagPowerup;
+
+	if (!TEAM_IS_PLAYING(BotTeam(bs))) return -1;
+	flagPowerup = BG_FlagPowerup(BotTeam(bs));
+	if (BG_FlagTeam(flagPowerup) != BotTeam(bs)) return -1;
 
 	for (i = 0; i < level.maxclients; i++) {
 		if (i == bs->client)
@@ -5436,6 +5450,10 @@ void BotSetupDeathmatchAI(void) {
 			BotAI_Print(PRT_WARNING, "CTF without Red Flag\n");
 		if (trap_BotGetLevelItemGoal(-1, "Blue Flag", &ctf_blueflag) < 0)
 			BotAI_Print(PRT_WARNING, "CTF without Blue Flag\n");
+		if (Team_IsActive(TEAM_GREEN) && trap_BotGetLevelItemGoal(-1, "Green Flag", &ctf_greenflag) < 0)
+			BotAI_Print(PRT_WARNING, "CTF without Green Flag\n");
+		if (Team_IsActive(TEAM_YELLOW) && trap_BotGetLevelItemGoal(-1, "Yellow Flag", &ctf_yellowflag) < 0)
+			BotAI_Print(PRT_WARNING, "CTF without Yellow Flag\n");
 	}
 #ifdef MISSIONPACK
 	else if (gametype == GT_1FCTF) {

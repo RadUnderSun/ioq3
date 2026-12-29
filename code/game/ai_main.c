@@ -284,8 +284,13 @@ void BotReportStatus(bot_state_t *bs) {
 	strcpy(flagstatus, "  ");
 	if (gametype == GT_CTF) {
 		if (BotCTFCarryingFlag(bs)) {
-			if (BotTeam(bs) == TEAM_RED) strcpy(flagstatus, S_COLOR_RED"F ");
-			else strcpy(flagstatus, S_COLOR_BLUE"F ");
+			switch (BotTeam(bs)) {
+				case TEAM_RED: strcpy(flagstatus, S_COLOR_RED"F "); break;
+				case TEAM_BLUE: strcpy(flagstatus, S_COLOR_BLUE"F "); break;
+				case TEAM_GREEN: strcpy(flagstatus, S_COLOR_GREEN"F "); break;
+				case TEAM_YELLOW: strcpy(flagstatus, S_COLOR_YELLOW"F "); break;
+				default: break;
+			}
 		}
 	}
 #ifdef MISSIONPACK
@@ -412,6 +417,20 @@ void BotTeamplayReport(void) {
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_BLUE) {
 			BotReportStatus(botstates[i]);
 		}
+	}
+	BotAI_Print(PRT_MESSAGE, S_COLOR_GREEN"GREEN\n");
+	for (i = 0; i < level.maxclients; i++) {
+		if (!botstates[i] || !botstates[i]->inuse) continue;
+		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
+		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
+		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_GREEN) BotReportStatus(botstates[i]);
+	}
+	BotAI_Print(PRT_MESSAGE, S_COLOR_YELLOW"YELLOW\n");
+	for (i = 0; i < level.maxclients; i++) {
+		if (!botstates[i] || !botstates[i]->inuse) continue;
+		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
+		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
+		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_YELLOW) BotReportStatus(botstates[i]);
 	}
 }
 

@@ -415,10 +415,11 @@ G_CheckMinimumPlayers
 void G_CheckMinimumPlayers( void ) {
 	int minplayers;
 	int humanplayers, botplayers;
+	int team, activeTeams;
 	static int checkminimumplayers_time;
 
 	if (level.intermissiontime) return;
-	//only check once each 10 seconds
+	/* only check once each 10 seconds */
 	if (checkminimumplayers_time > level.time - 10000) {
 		return;
 	}
@@ -428,26 +429,30 @@ void G_CheckMinimumPlayers( void ) {
 	if (minplayers <= 0) return;
 
 	if (g_gametype.integer >= GT_TEAM) {
-		if (minplayers >= g_maxclients.integer / 2) {
-			minplayers = (g_maxclients.integer / 2) -1;
+		activeTeams = 0;
+		for (team = TEAM_RED; team <= TEAM_YELLOW; team++) {
+			if (Team_IsActive(team)) {
+				activeTeams++;
+			}
+		}
+		if (activeTeams < 2) {
+			activeTeams = 2;
+		}
+		if (minplayers >= g_maxclients.integer / activeTeams) {
+			minplayers = (g_maxclients.integer / activeTeams) - 1;
 		}
 
-		humanplayers = G_CountHumanPlayers( TEAM_RED );
-		botplayers = G_CountBotPlayers(	TEAM_RED );
-		//
-		if (humanplayers + botplayers < minplayers) {
-			G_AddRandomBot( TEAM_RED );
-		} else if (humanplayers + botplayers > minplayers && botplayers) {
-			G_RemoveRandomBot( TEAM_RED );
-		}
-		//
-		humanplayers = G_CountHumanPlayers( TEAM_BLUE );
-		botplayers = G_CountBotPlayers( TEAM_BLUE );
-		//
-		if (humanplayers + botplayers < minplayers) {
-			G_AddRandomBot( TEAM_BLUE );
-		} else if (humanplayers + botplayers > minplayers && botplayers) {
-			G_RemoveRandomBot( TEAM_BLUE );
+		for (team = TEAM_RED; team <= TEAM_YELLOW; team++) {
+			if (!Team_IsActive(team)) {
+				continue;
+			}
+			humanplayers = G_CountHumanPlayers( team );
+			botplayers = G_CountBotPlayers( team );
+			if (humanplayers + botplayers < minplayers) {
+				G_AddRandomBot( team );
+			} else if (humanplayers + botplayers > minplayers && botplayers) {
+				G_RemoveRandomBot( team );
+			}
 		}
 	}
 	else if (g_gametype.integer == GT_TOURNAMENT ) {

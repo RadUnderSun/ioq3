@@ -350,7 +350,13 @@ qboolean CG_DrawOldScoreboard( void ) {
 			teamOrder[2] = TEAM_GREEN;
 			teamOrder[3] = TEAM_YELLOW;
 			for ( i = 0; i < 4; i++ ) {
-				s = va( "%s %i", i == 0 ? "RED" : i == 1 ? "BLUE" : i == 2 ? "GREEN" : "YELLOW", cg.teamScores[i] );
+				if ( i == 2 && cg.extraTeamScores[0] == SCORE_NOT_PRESENT ) {
+					continue;
+				}
+				if ( i == 3 && cg.extraTeamScores[1] == SCORE_NOT_PRESENT ) {
+					continue;
+				}
+				s = va( "%s %i", i == 0 ? "RED" : i == 1 ? "BLUE" : i == 2 ? "GREEN" : "YELLOW", i < 2 ? cg.teamScores[i] : cg.extraTeamScores[i - 2] );
 				teamColor = CG_TeamColor( teamOrder[i] );
 				CG_DrawSmallStringColor( 8 + i * 160, 60, s, teamColor );
 			}
@@ -412,8 +418,8 @@ qboolean CG_DrawOldScoreboard( void ) {
 			teamOrder[3] = TEAM_YELLOW;
 			teamValues[0] = cg.teamScores[0];
 			teamValues[1] = cg.teamScores[1];
-			teamValues[2] = cg.teamScores[2];
-			teamValues[3] = cg.teamScores[3];
+			teamValues[2] = cg.extraTeamScores[0];
+			teamValues[3] = cg.extraTeamScores[1];
 			for ( i = 0; i < 4; i++ ) {
 				for ( j = i + 1; j < 4; j++ ) {
 					if ( teamValues[j] > teamValues[i] ) {
@@ -427,6 +433,9 @@ qboolean CG_DrawOldScoreboard( void ) {
 				}
 			}
 			for ( i = 0; i < 4; i++ ) {
+				if ( teamValues[i] == SCORE_NOT_PRESENT ) {
+					continue;
+				}
 				n1 = CG_TeamScoreboard( y, teamOrder[i], fade, maxClients, lineHeight );
 				CG_DrawTeamBackground( 0, y - topBorderSize, 640, n1 * lineHeight + bottomBorderSize, 0.33f, teamOrder[i] );
 				y += (n1 * lineHeight) + BIGCHAR_HEIGHT;
@@ -574,8 +583,8 @@ void CG_DrawTourneyScoreboard( void ) {
 			teamOrder[3] = TEAM_YELLOW;
 			teamValues[0] = cg.teamScores[0];
 			teamValues[1] = cg.teamScores[1];
-			teamValues[2] = cg.teamScores[2];
-			teamValues[3] = cg.teamScores[3];
+			teamValues[2] = cg.extraTeamScores[0];
+			teamValues[3] = cg.extraTeamScores[1];
 			for ( i = 0; i < 4; i++ ) {
 				for ( j = i + 1; j < 4; j++ ) {
 					if ( teamValues[j] > teamValues[i] ) {
@@ -589,6 +598,9 @@ void CG_DrawTourneyScoreboard( void ) {
 				}
 			}
 			for ( i = 0; i < 4; i++ ) {
+				if ( teamValues[i] == SCORE_NOT_PRESENT ) {
+					continue;
+				}
 				if ( teamOrder[i] == TEAM_RED ) {
 					teamName = "Red Team";
 				} else if ( teamOrder[i] == TEAM_BLUE ) {

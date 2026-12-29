@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
  *****************************************************************************/
 
 #include "g_local.h"
+#include "g_team.h"
 #include "../botlib/botlib.h"
 #include "../botlib/be_aas.h"
 #include "../botlib/be_ea.h"
@@ -832,10 +833,19 @@ BotCTFOrders
 */
 void BotCTFOrders(bot_state_t *bs) {
 	int flagstatus;
+	int team, enemyTeam, ownStatus, enemyStatus;
+	char status[8];
 
-	//
-	if (BotTeam(bs) == TEAM_RED) flagstatus = bs->redflagstatus * 2 + bs->blueflagstatus;
-	else flagstatus = bs->blueflagstatus * 2 + bs->redflagstatus;
+	team = BotTeam(bs);
+	enemyTeam = BotOppositeTeam(bs);
+	if (!TEAM_IS_PLAYING(team) || !TEAM_IS_PLAYING(enemyTeam)) return;
+	if (!Team_IsActive(team) || !Team_IsActive(enemyTeam)) return;
+	trap_GetConfigstring(CS_FLAGSTATUS, status, sizeof(status));
+	if (strlen(status) < 4) return;
+	ownStatus = status[team - TEAM_RED] - '0';
+	enemyStatus = status[enemyTeam - TEAM_RED] - '0';
+	if (ownStatus < 0 || ownStatus > 2 || enemyStatus < 0 || enemyStatus > 2) return;
+	flagstatus = ownStatus * 2 + enemyStatus;
 	//
 	switch(flagstatus) {
 		case 0: BotCTFOrders_BothFlagsAtBase(bs); break;

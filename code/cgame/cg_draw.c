@@ -1053,6 +1053,12 @@ static float CG_DrawScores( float y ) {
 	if ( cgs.gametype == GT_CTF ) {
 		x = 640;
 		for ( i = 3; i >= 0; i-- ) {
+			if ( i == 2 && cg.extraTeamScores[0] == SCORE_NOT_PRESENT ) {
+				continue;
+			}
+			if ( i == 3 && cg.extraTeamScores[1] == SCORE_NOT_PRESENT ) {
+				continue;
+			}
 			switch ( i ) {
 			case 0:
 				team = TEAM_RED;
@@ -1081,7 +1087,7 @@ static float CG_DrawScores( float y ) {
 			color[1] = teamColor[1];
 			color[2] = teamColor[2];
 			color[3] = 0.33f;
-			s = va( "%2i", cg.teamScores[i] );
+			s = va( "%2i", i < 2 ? cg.teamScores[i] : cg.extraTeamScores[i - 2] );
 			w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH + 8;
 			x -= w;
 			CG_FillRect( x, y-4, w, BIGCHAR_HEIGHT+8, color );

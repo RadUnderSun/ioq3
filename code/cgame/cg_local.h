@@ -532,7 +532,7 @@ typedef struct {
 	int			scoresRequestTime;
 	int			numScores;
 	int			selectedScore;
-	int			teamScores[4];
+	int			teamScores[2];
 	score_t		scores[MAX_CLIENTS];
 	qboolean	showScores;
 	qboolean	scoreBoardShowing;
@@ -640,6 +640,8 @@ typedef struct {
 	char			testModelName[MAX_QPATH];
 	qboolean		testGun;
 
+	/* 4CTF extension, appended to preserve the stock cg_t layout. */
+	int			extraTeamScores[2];
 } cg_t;
 
 
@@ -662,13 +664,9 @@ typedef struct {
 #endif
 	qhandle_t	redFlagModel;
 	qhandle_t	blueFlagModel;
-	qhandle_t	greenFlagModel;
-	qhandle_t	yellowFlagModel;
 	qhandle_t	neutralFlagModel;
 	qhandle_t	redFlagShader[3];
 	qhandle_t	blueFlagShader[3];
-	qhandle_t	greenFlagShader[3];
-	qhandle_t	yellowFlagShader[3];
 	qhandle_t	flagShader[4];
 
 	qhandle_t	flagPoleModel;
@@ -987,6 +985,11 @@ typedef struct {
 	sfxHandle_t	wstbimpdSound;
 	sfxHandle_t	wstbactvSound;
 
+	/* 4CTF media handles are appended to preserve stock media offsets. */
+	qhandle_t	greenFlagModel;
+	qhandle_t	yellowFlagModel;
+	qhandle_t	greenFlagShader[3];
+	qhandle_t	yellowFlagShader[3];
 } cgMedia_t;
 
 
@@ -1034,7 +1037,6 @@ typedef struct {
 
 	int				scores1, scores2;		// from configstrings
 	int				redflag, blueflag;		// flag status from configstrings
-	int				greenflag, yellowflag;	/* 4CTF flag status from configstrings */
 	int				flagStatus;
 
 	qboolean  newHud;
@@ -1077,6 +1079,9 @@ typedef struct {
 
 	// media
 	cgMedia_t		media;
+
+	/* 4CTF flag status: append after the stock cgs_t layout. */
+	int			greenflag, yellowflag;
 
 } cgs_t;
 

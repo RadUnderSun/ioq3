@@ -74,8 +74,8 @@ static void CG_ParseScores( void ) {
 
 	cg.teamScores[0] = atoi( CG_Argv( 2 ) );
 	cg.teamScores[1] = atoi( CG_Argv( 3 ) );
-	cg.teamScores[2] = atoi( CG_ConfigString( CS_SCORES3 ) );
-	cg.teamScores[3] = atoi( CG_ConfigString( CS_SCORES4 ) );
+	cg.extraTeamScores[0] = atoi( CG_ConfigString( CS_SCORES3 ) );
+	cg.extraTeamScores[1] = atoi( CG_ConfigString( CS_SCORES4 ) );
 
 	memset( cg.scores, 0, sizeof( cg.scores ) );
 	for ( i = 0 ; i < cg.numScores ; i++ ) {
@@ -219,8 +219,8 @@ void CG_SetConfigValues( void ) {
 	cgs.scores2 = atoi( CG_ConfigString( CS_SCORES2 ) );
 	cg.teamScores[0] = cgs.scores1;
 	cg.teamScores[1] = cgs.scores2;
-	cg.teamScores[2] = atoi( CG_ConfigString( CS_SCORES3 ) );
-	cg.teamScores[3] = atoi( CG_ConfigString( CS_SCORES4 ) );
+	cg.extraTeamScores[0] = atoi( CG_ConfigString( CS_SCORES3 ) );
+	cg.extraTeamScores[1] = atoi( CG_ConfigString( CS_SCORES4 ) );
 	cgs.levelStartTime = atoi( CG_ConfigString( CS_LEVEL_START_TIME ) );
 	if( cgs.gametype == GT_CTF ) {
 		s = CG_ConfigString( CS_FLAGSTATUS );
@@ -321,9 +321,9 @@ static void CG_ConfigStringModified( void ) {
 		cgs.scores2 = atoi( str );
 		cg.teamScores[1] = cgs.scores2;
 	} else if ( num == CS_SCORES3 ) {
-		cg.teamScores[2] = atoi( str );
+		cg.extraTeamScores[0] = atoi( str );
 	} else if ( num == CS_SCORES4 ) {
-		cg.teamScores[3] = atoi( str );
+		cg.extraTeamScores[1] = atoi( str );
 	} else if ( num == CS_LEVEL_START_TIME ) {
 		cgs.levelStartTime = atoi( str );
 	} else if ( num == CS_VOTE_TIME ) {

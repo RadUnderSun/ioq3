@@ -103,7 +103,9 @@ TeamMain_MenuInit
 void TeamMain_MenuInit( void ) {
 	int		y;
 	int		gametype;
+	int		greenScore, yellowScore;
 	char	info[MAX_INFO_STRING];
+	char	scoreString[MAX_STRING_CHARS];
 
 	memset( &s_teammain, 0, sizeof(s_teammain) );
 
@@ -216,6 +218,21 @@ void TeamMain_MenuInit( void ) {
 		s_teammain.joingreen.generic.flags |= QMF_GRAYED;
 		s_teammain.joinyellow.generic.flags |= QMF_GRAYED;
 		break;
+	}
+
+	greenScore = SCORE_NOT_PRESENT;
+	yellowScore = SCORE_NOT_PRESENT;
+	if ( gametype == GT_CTF ) {
+		trap_GetConfigString( CS_SCORES3, scoreString, sizeof( scoreString ) );
+		greenScore = atoi( scoreString );
+		trap_GetConfigString( CS_SCORES4, scoreString, sizeof( scoreString ) );
+		yellowScore = atoi( scoreString );
+		if ( greenScore == SCORE_NOT_PRESENT ) {
+			s_teammain.joingreen.generic.flags |= QMF_GRAYED;
+		}
+		if ( yellowScore == SCORE_NOT_PRESENT ) {
+			s_teammain.joinyellow.generic.flags |= QMF_GRAYED;
+		}
 	}
 
 	Menu_AddItem( &s_teammain.menu, (void*) &s_teammain.frame );

@@ -46,6 +46,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ai_chat.h"
 #include "ai_cmd.h"
 #include "ai_dmnet.h"
+
+bot_goal_t *BotTeamFlag(bot_state_t *bs);
+bot_goal_t *BotEnemyFlag(bot_state_t *bs);
 #include "ai_team.h"
 //data file headers
 #include "chars.h"			//characteristics
@@ -760,18 +763,10 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 				bs->teammessage_time = 0;
 			}
 			//
-			switch(BotTeam(bs)) {
-				case TEAM_RED: memcpy(goal, &ctf_blueflag, sizeof(bot_goal_t)); break;
-				case TEAM_BLUE: memcpy(goal, &ctf_redflag, sizeof(bot_goal_t)); break;
-				default: bs->ltgtype = 0; return qfalse;
-			}
+			if (!BotEnemyFlag(bs) || !BotEnemyFlag(bs)->areanum) { bs->ltgtype = 0; return qfalse; }
+			memcpy(goal, BotEnemyFlag(bs), sizeof(bot_goal_t));
 			//if touching the flag
 			if (trap_BotTouchingGoal(bs->origin, goal)) {
-				// make sure the bot knows the flag isn't there anymore
-				switch(BotTeam(bs)) {
-					case TEAM_RED: bs->blueflagstatus = 1; break;
-					case TEAM_BLUE: bs->redflagstatus = 1; break;
-				}
 				bs->ltgtype = 0;
 			}
 			//stop after 3 minutes
@@ -783,11 +778,8 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 		}
 		//if rushing to the base
 		if (bs->ltgtype == LTG_RUSHBASE && bs->rushbaseaway_time < FloatTime()) {
-			switch(BotTeam(bs)) {
-				case TEAM_RED: memcpy(goal, &ctf_redflag, sizeof(bot_goal_t)); break;
-				case TEAM_BLUE: memcpy(goal, &ctf_blueflag, sizeof(bot_goal_t)); break;
-				default: bs->ltgtype = 0; return qfalse;
-			}
+			if (!BotTeamFlag(bs) || !BotTeamFlag(bs)->areanum) { bs->ltgtype = 0; return qfalse; }
+			memcpy(goal, BotTeamFlag(bs), sizeof(bot_goal_t));
 			//if not carrying the flag anymore
 			if (!BotCTFCarryingFlag(bs)) bs->ltgtype = 0;
 			//quit rushing after 2 minutes
@@ -818,11 +810,8 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 				bs->teammessage_time = 0;
 			}
 			//
-			switch(BotTeam(bs)) {
-				case TEAM_RED: memcpy(goal, &ctf_blueflag, sizeof(bot_goal_t)); break;
-				case TEAM_BLUE: memcpy(goal, &ctf_redflag, sizeof(bot_goal_t)); break;
-				default: bs->ltgtype = 0; return qfalse;
-			}
+			if (!BotEnemyFlag(bs) || !BotEnemyFlag(bs)->areanum) { bs->ltgtype = 0; return qfalse; }
+			memcpy(goal, BotEnemyFlag(bs), sizeof(bot_goal_t));
 			//if touching the flag
 			if (trap_BotTouchingGoal(bs->origin, goal)) bs->ltgtype = 0;
 			//stop after 3 minutes

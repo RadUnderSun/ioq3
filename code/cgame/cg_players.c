@@ -382,8 +382,13 @@ teamSearch:
 		charactersFolder = "characters/";
 	}
 
-	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && Q_stricmp( team, "default" ) ) {
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) &&
+		( !Q_stricmp( team, "green" ) || !Q_stricmp( team, "yellow" ) ) ) {
 		team = "default";
+		goto teamSearch;
+	}
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && !Q_stricmp( team, "default" ) ) {
+		team = ( ci->team == TEAM_GREEN ) ? "red" : "blue";
 		goto teamSearch;
 	}
 
@@ -471,8 +476,13 @@ headSearch:
 		headsFolder = "heads/";
 	}
 
-	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && Q_stricmp( team, "default" ) ) {
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) &&
+		( !Q_stricmp( team, "green" ) || !Q_stricmp( team, "yellow" ) ) ) {
 		team = "default";
+		goto headSearch;
+	}
+	if ( ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) && !Q_stricmp( team, "default" ) ) {
+		team = ( ci->team == TEAM_GREEN ) ? "red" : "blue";
 		goto headSearch;
 	}
 
@@ -486,6 +496,10 @@ CG_RegisterClientSkin
 */
 static qboolean	CG_RegisterClientSkin( clientInfo_t *ci, const char *teamName, const char *modelName, const char *skinName, const char *headModelName, const char *headSkinName ) {
 	char filename[MAX_QPATH];
+
+	ci->legsSkin = 0;
+	ci->torsoSkin = 0;
+	ci->headSkin = 0;
 
 	/*
 	Com_sprintf( filename, sizeof( filename ), "models/players/%s/%slower_%s.skin", modelName, teamName, skinName );
@@ -547,6 +561,8 @@ static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelN
 	const char		*headName;
 	char newTeamName[MAX_QPATH];
 
+	ci->modelIcon = 0;
+
 	if ( headModelName[0] == '\0' ) {
 		headName = modelName;
 	}
@@ -594,7 +610,12 @@ static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelN
 
 	// if any skins failed to load, return failure
 	if ( !CG_RegisterClientSkin( ci, teamName, modelName, skinName, headName, headSkinName ) ) {
-		if ( teamName && *teamName) {
+		if ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) {
+			if ( !CG_RegisterClientSkin( ci, "", modelName, "default", headName, "default" ) ) {
+				Com_Printf( "Failed to load default 4CTF skin: %s\n", modelName );
+				return qfalse;
+			}
+		} else if ( teamName && *teamName) {
 			Com_Printf( "Failed to load skin file: %s : %s : %s, %s : %s\n", teamName, modelName, skinName, headName, headSkinName );
 			if( ci->team == TEAM_BLUE ) {
 				Com_sprintf(newTeamName, sizeof(newTeamName), "%s/", DEFAULT_BLUETEAM_NAME);
@@ -629,6 +650,17 @@ static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelN
 		ci->modelIcon = trap_R_RegisterShaderNoMip( filename );
 	}
 
+	if ( !ci->modelIcon && ( ci->team == TEAM_GREEN || ci->team == TEAM_YELLOW ) ) {
+		if ( CG_FindClientHeadFile( filename, sizeof(filename), ci, "", headName, "default", "icon", "skin" ) ) {
+			ci->modelIcon = trap_R_RegisterShaderNoMip( filename );
+		} else if ( CG_FindClientHeadFile( filename, sizeof(filename), ci, "", headName, "default", "icon", "tga" ) ) {
+			ci->modelIcon = trap_R_RegisterShaderNoMip( filename );
+		}
+	}
+
+	if ( !ci->modelIcon ) {
+		ci->modelIcon = trap_R_RegisterShaderNoMip( "models/players/sarge/icon_default.tga" );
+	}
 	if ( !ci->modelIcon ) {
 		return qfalse;
 	}
@@ -683,7 +715,7 @@ static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
 	if( cgs.gametype >= GT_TEAM) {
 		if( ci->team == TEAM_BLUE ) {
 			Q_strncpyz(teamname, cg_blueTeamName.string, sizeof(teamname) );
-		} else {
+		} else if( ci->team == TEAM_RED ) {
 			Q_strncpyz(teamname, cg_redTeamName.string, sizeof(teamname) );
 		}
 	}
@@ -702,8 +734,10 @@ static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
 			// keep skin name
 			if( ci->team == TEAM_BLUE ) {
 				Q_strncpyz(teamname, DEFAULT_BLUETEAM_NAME, sizeof(teamname) );
-			} else {
+			} else if ( ci->team == TEAM_RED ) {
 				Q_strncpyz(teamname, DEFAULT_REDTEAM_NAME, sizeof(teamname) );
+			} else {
+				teamname[0] = '\0';
 			}
 			if ( !CG_RegisterClientModelname( ci, DEFAULT_TEAM_MODEL, ci->skinName, DEFAULT_TEAM_HEAD, ci->skinName, teamname ) ) {
 				CG_Error( "DEFAULT_TEAM_MODEL / skin (%s/%s) failed to register", DEFAULT_TEAM_MODEL, ci->skinName );
