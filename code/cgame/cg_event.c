@@ -1202,7 +1202,8 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 					flagTeam = es->generic1;
 					captureTeam = es->otherEntityNum2;
 					localTeam = cg.snap->ps.persistant[PERS_TEAM];
-					if ( captureTeam == localTeam ) {
+					if ( cg.snap->ps.powerups[PW_REDFLAG] || cg.snap->ps.powerups[PW_BLUEFLAG] || cg.snap->ps.powerups[PW_GREENFLAG] || cg.snap->ps.powerups[PW_YELLOWFLAG] ) {
+								   } else if ( captureTeam == localTeam ) {
 						CG_AddBufferedSound( cgs.media.yourTeamTookEnemyFlagSound );
 					} else if ( flagTeam == localTeam ) {
 						CG_AddBufferedSound( cgs.media.enemyTookYourFlagSound );
